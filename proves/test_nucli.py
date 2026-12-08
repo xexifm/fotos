@@ -206,3 +206,39 @@ def test_foto_retocada_no_allarga_el_viatge(entorn, f):
     os.utime(p, (t, t))
     r = importar.analitza(f)
     assert all(g["carpeta"] == "" for g in r["grups"])
+
+
+def test_importa_nomes_a_totes_i_tria(entorn, f):
+    """Des del 8/12/2026: importar nomes copia a TOTES; el logo es posa en acceptar la tria."""
+    r = importar.analitza(f)
+    paths = [x["path"] for x in r["dies"][0]["fitxers"]]
+    importar.importa(f, [{"accio": "nova", "nom": "2026-12 N", "fitxers": paths}])
+    desti = os.path.join(entorn["bib"], "2026-12 N")
+    assert not [n for n in os.listdir(desti) if os.path.isfile(os.path.join(desti, n))]
+    fo = carpetes.fotos("2026-12 N")
+    assert fo["dalt"] == [] and len(fo["totes"]) == 3 and not any(x["a_dalt"] for x in fo["totes"])
+    # tria: dues a la carpeta
+    t = [x["path"] for x in fo["totes"]]
+    res = carpetes.aplica_tria(f, "2026-12 N", posa=t[:2])
+    assert len(res["posades"]) == 2
+    fo = carpetes.fotos("2026-12 N")
+    assert len(fo["dalt"]) == 2 and [x["a_dalt"] for x in fo["totes"]] == [True, True, False]
+    assert fo["totes"][0]["dalt_path"] == fo["dalt"][0]["path"] and fo["dalt"][0]["totes_path"] == t[0]
+    assert fo["dalt"][0]["nom"].endswith("_xexifm.jpg")
+    # canvi d'opinio: una fora i l'altra a dins, en una sola passada
+    res = carpetes.aplica_tria(f, "2026-12 N", posa=[t[2]], treu=[fo["totes"][0]["dalt_path"]])
+    assert len(res["tretes"]) == 1 and len(res["posades"]) == 1
+    fo = carpetes.fotos("2026-12 N")
+    assert [x["a_dalt"] for x in fo["totes"]] == [False, True, True]
+    assert all(os.path.exists(p) for p in t)          # TOTES no es toca mai
+
+
+def test_tria_no_toca_res_de_fora(entorn, f):
+    r = importar.analitza(f)
+    paths = [x["path"] for x in r["dies"][0]["fitxers"]]
+    importar.importa(f, [{"accio": "nova", "nom": "2026-12 N", "fitxers": paths}])
+    fo = carpetes.fotos("2026-12 N")
+    p = os.path.join(entorn["bib"], "Sense classificar", "IMG_1.JPG")
+    res = carpetes.aplica_tria(f, "2026-12 N", posa=[p], treu=[p, fo["totes"][0]["path"]])
+    assert os.path.exists(p) and os.path.exists(fo["totes"][0]["path"])
+    assert res["posades"] == [] and res["tretes"] == []

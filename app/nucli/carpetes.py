@@ -18,8 +18,10 @@ Passar a la nova (pla() -> l'usuari ho mira -> aplica()):
   - les de la tria que no tenien logo, se'l posen;
   - "+ XEXIFM" buida, fora. Les altres subcarpetes (Analogiques...) no es toquen.
 
-TRIAR: a la carpeta hi ha totes amb logo; les que treus van a la paperera
-(l'original continua a TOTES) i les pots tornar a posar des de TOTES.
+TRIAR (des del 8/12/2026): importar nomes copia a TOTES. A la finestra marques
+quines vols a la carpeta (nomes son marques, les pots desfer) i en acceptar-ho
+aplica_tria() posa el logo a les noves i envia a la paperera les que treus
+(l'original sempre es queda a TOTES).
 """
 import datetime as dt
 import filecmp
@@ -312,19 +314,27 @@ def fotos(nom):
         return out
     dalt = llegeix(path)
     baix = llegeix(os.path.join(path, totes))
-    base_dalt = {os.path.splitext(x["nom"])[0].lower() for x in dalt}
     sl = len(sufix)
+    per_base = {}                     # base (sense sufix) -> la de dalt; la que te logo mana
     for x in dalt:
         x["logo"] = fitxers.es_amb_logo(x["nom"], sufix)
         x["base"] = os.path.splitext(x["nom"])[0][:-sl] if (x["logo"] and sl) else os.path.splitext(x["nom"])[0]
         x["mini"], x["gran"] = miniatures.url(x["path"], "p"), miniatures.url(x["path"], "g")
         x["hora"] = dt.datetime.fromtimestamp(x["mtime"]).strftime("%d/%m %H:%M")
+        if x["logo"] or x["base"].lower() not in per_base:
+            per_base[x["base"].lower()] = x
+    de_totes = {}
     for x in baix:
         b = os.path.splitext(x["nom"])[0]
         x["base"] = b
-        x["a_dalt"] = (b + sufix).lower() in base_dalt or b.lower() in base_dalt
+        d = per_base.get(b.lower())
+        x["a_dalt"] = bool(d)
+        x["dalt_path"] = d["path"] if d else ""          # la de dalt (amb logo) que li correspon
+        de_totes.setdefault(b.lower(), x["path"])
         x["mini"], x["gran"] = miniatures.url(x["path"], "p"), miniatures.url(x["path"], "g")
         x["hora"] = dt.datetime.fromtimestamp(x["mtime"]).strftime("%d/%m %H:%M")
+    for x in dalt:
+        x["totes_path"] = de_totes.get(x["base"].lower(), "")   # l'original a TOTES
     l = descriu(nom, [dict(x, rel=os.path.relpath(x["path"], bib), tipus=fitxers.tipus_de(os.path.splitext(x["nom"])[1]))
                       for x in dalt + baix], c)
     return {"nom": nom, "path": path, "dalt": dalt, "totes": baix, "nom_totes": totes, "estat": l["estat"],
@@ -361,6 +371,51 @@ def recupera(f, nom, paths):
                 if os.path.dirname(os.path.normcase(p)) == os.path.normcase(os.path.join(path, totes))]
     fe, ja, errs = marca.en_lot(f, parelles, marca.opcions(c), "Posant el logo")
     return {"fetes": [d for _o, d in parelles if os.path.exists(d)], "errors": errs, "noves": fe}
+
+
+def aplica_tria(f, nom, posa=None, treu=None):
+    """Accepta la tria que s'ha fet a la finestra (fins ara nomes eren marques).
+       treu: fotos de dalt (amb logo) que ja no vols -> paperera (l'original es queda a TOTES).
+       posa: fotos de TOTES que vols a la carpeta -> se'ls posa el logo i van a dalt.
+       Tot es pot desfer: el que treus ho tornes a posar des de TOTES."""
+    posa, treu = list(posa or []), list(treu or [])
+    c = config.carrega()
+    bib = config.biblioteca(c)
+    totes, sufix, _a = _noms(c)
+    path = os.path.join(bib, nom)
+    if not os.path.isdir(path):
+        raise RuntimeError("No trobo la carpeta %s" % nom)
+    dalt_n = os.path.normcase(os.path.abspath(path))
+    totes_n = os.path.normcase(os.path.abspath(os.path.join(path, totes)))
+    fora, on = [], ""
+    if treu:
+        f.say("== Traient %d fotos de la carpeta" % len(treu))
+    for i, p in enumerate(treu):
+        f.comprova()
+        f.progres(i, len(treu), "Traient fotos")
+        if os.path.dirname(os.path.normcase(os.path.abspath(p))) != dalt_n:
+            f.say("   !! %s no es de la carpeta: no la toco" % p)
+            continue
+        if not os.path.isfile(p):
+            continue
+        on = a_la_paperera(p, c)
+        fora.append(p)
+    parelles, errs, noves = [], [], 0
+    if posa:
+        f.say("== Posant %d fotos a la carpeta, amb el logo" % len(posa))
+        for p in posa:
+            if os.path.dirname(os.path.normcase(os.path.abspath(p))) != totes_n:
+                f.say("   !! %s no es de %s: no la toco" % (p, totes))
+                continue
+            parelles.append((p, os.path.join(path, marca.nom_amb_logo(os.path.basename(p), sufix))))
+        noves, _ja, errs = marca.en_lot(f, parelles, marca.opcions(c), "Posant el logo")
+    posades = [d for _o, d in parelles if os.path.exists(d)]
+    f.say("OK %s: %d a la carpeta amb el logo, %d fora (%s)" % (
+        nom, len(posades), len(fora), "a la paperera" if on == "paperera" else "a _per_esborrar" if on else "-"))
+    escriu_report(f, "Tria de %s" % nom, [("Posades amb logo", len(posades)), ("Tretes", len(fora)), ("Errors", len(errs))],
+                  [("Errors", "", ["%s: %s" % e for e in errs] or None)])
+    return {"posades": posades, "tretes": fora, "noves": noves, "errors": errs, "on": on,
+            "per_esborrar": os.path.join(bib, "_per_esborrar")}
 
 
 def logo_solta(f, carpeta, desti=None):

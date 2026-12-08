@@ -185,6 +185,12 @@ function pintaResultat(e) {
   } else if (e.tipus === "treu" || e.tipus === "recupera") {
     d.innerHTML = `<div class="targeta"><h2>${plural((r.fetes || []).length, "foto")} ${e.tipus === "treu" ? "fora de la tria" : "tornades a la carpeta"}</h2>
       ${e.tipus === "treu" && r.on === "per_esborrar" ? `<p class="suau">Són a <span class="mono">${h(r.per_esborrar)}</span> (aquest disc no té paperera). Esborra-la quan vulguis. <button class="btn petit" data-carpeta='${q(r.per_esborrar)}'>${ico("carpeta")}Obrir</button></p>` : e.tipus === "treu" ? `<p class="suau">Són a la paperera de Windows.</p>` : ""}</div>`;
+  } else if (e.tipus === "tria") {
+    const p = (r.posades || []).length, t = (r.tretes || []).length;
+    d.innerHTML = `<div class="targeta"><h2>${plural(p, "foto")} a la carpeta amb el logo${t ? ` · ${plural(t, "foto")} fora` : ""}</h2>
+      ${(r.errors || []).length ? `<p class="petit" style="color:var(--err)">${r.errors.map((y) => h(y.join(": "))).join("<br>")}</p>` : ""}
+      ${t && r.on === "per_esborrar" ? `<p class="suau">Les tretes són a <span class="mono">${h(r.per_esborrar)}</span> (aquest disc no té paperera). <button class="btn petit" data-carpeta='${q(r.per_esborrar)}'>${ico("carpeta")}Obrir</button></p>` : t ? `<p class="suau">Les tretes són a la paperera de Windows; l'original es queda a TOTES.</p>` : ""}
+      ${e.params && e.params.nom ? `<button class="btn prim" data-ves='${q(["carpeta", e.params.nom])}'>${ico("albums")}Tornar a la carpeta</button>` : ""}</div>`;
   } else if (e.tipus === "logo_solta") {
     d.innerHTML = `<div class="targeta"><h2>${plural(r.fetes || 0, "foto")} amb el logo</h2><p class="suau">${h(r.desti)}${r.ja ? ` · ${num(r.ja)} ja hi eren` : ""}</p>
       <button class="btn" data-carpeta='${q(r.desti)}'>${ico("carpeta")}Obrir</button></div>`;

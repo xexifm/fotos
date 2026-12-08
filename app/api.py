@@ -22,6 +22,7 @@ FEINES = {
     "estructura": ("Passant a l'estructura nova", carpetes.aplica, True),
     "treu": ("Traient fotos de la tria", carpetes.treu, True),
     "recupera": ("Tornant fotos a la tria", carpetes.recupera, True),
+    "tria": ("Aplicant la tria", carpetes.aplica_tria, True),
     "logo_solta": ("Posant el logo a una carpeta", carpetes.logo_solta, True),
 }
 

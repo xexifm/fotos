@@ -243,8 +243,14 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
 .foto.marcada.treu::after { content: "fora"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-weight: 700; letter-spacing: 2px; text-transform: uppercase; font-size: 12px; color: #ffd0d5; }
 .foto.marcada.posa { box-shadow: 0 0 0 2px var(--ok); }
 .foto.marcada.posa .marc { background: var(--ok); color: #0c0c0f; box-shadow: none; }
-.foto.ja-dalt { opacity: .45; }
-.foto.ja-dalt::before { content: "a la carpeta"; position: absolute; left: 6px; top: 6px; font-size: 10.5px; background: rgba(12, 12, 15, .7); padding: 1px 7px; border-radius: 99px; color: var(--suau); z-index: 1; }
+/* la tria d'una carpeta: il·luminades = a la carpeta (amb logo), fosques = no */
+.foto.tria.fora img { opacity: .26; filter: grayscale(.7); transition: opacity .15s; }
+.foto.tria.fora .hora { opacity: .45; }
+.foto.tria.fora:hover img { opacity: .55; }
+.foto.tria.dins .marc { opacity: 1; background: var(--ok); color: #0c0c0f; box-shadow: none; }
+.foto.tria.canvi { box-shadow: 0 0 0 2px var(--ambar); }
+.foto.tria .xip-canvi { position: absolute; left: 6px; top: 6px; font-size: 10.5px; font-weight: 600; background: var(--ambar); color: #0c0c0f; padding: 1px 7px; border-radius: 99px; z-index: 1; }
+.foto.tria.canvi.fora .xip-canvi { background: rgba(12, 12, 15, .8); color: var(--ambar); box-shadow: inset 0 0 0 1px var(--ambar); }
 .foto .xip-tipus { position: absolute; right: 6px; bottom: 5px; font-size: 10px; font-weight: 700; letter-spacing: .5px; color: #fff; background: rgba(12, 12, 15, .65); padding: 0 6px; border-radius: 99px; }
 .mas { display: grid; place-items: center; color: var(--suau); font-weight: 600; cursor: pointer; background: rgba(255, 255, 255, .03); }
 .mas:hover { color: var(--text); }
@@ -463,8 +469,12 @@ body.treballant .act-det { color: var(--suau); }
 #visor { position: fixed; inset: 0; z-index: 45; background: rgba(5, 5, 6, .97); display: grid; grid-template-columns: 70px minmax(0, 1fr) 70px; grid-template-rows: auto minmax(0, 1fr) auto; }
 .vs-cap { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 12px 18px; }
 .vs-tit { display: grid; } .vs-tit small { color: var(--suau); }
-.vs-foto { position: relative; display: grid; place-items: center; min-height: 0; min-width: 0; }
-.vs-foto img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; box-shadow: 0 10px 60px rgba(0, 0, 0, .8); }
+.vs-foto { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
+/* la foto ocupa tot l'espai i es redueix sencera (amb max-height:100% les verticals
+   sortien tallades: nomes se'n veia la part de dalt) */
+.vs-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 10px 40px rgba(0, 0, 0, .8)); transition: filter .15s; }
+.vs-foto img:not([src]) { visibility: hidden; }
+#visor.vs-fora .vs-foto img { filter: brightness(.42) grayscale(.5) drop-shadow(0 10px 40px rgba(0, 0, 0, .8)); }
 .vs-carrega { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--apagat); }
 .vs-carrega .diafragma { width: 46px; height: 46px; }
 .vs-nav { align-self: center; justify-self: center; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--vora2); background: rgba(255, 255, 255, .04); color: var(--text); cursor: pointer; display: grid; place-items: center; }

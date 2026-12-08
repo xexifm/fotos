@@ -8,6 +8,8 @@
     const [a, b, c] = PAL[i % PAL.length], s = (i * 37) % 100;
     return "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 200'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient></defs><rect width='300' height='200' fill='url(#g)'/><circle cx='${60 + s * 1.8}' cy='${50 + (s % 30)}' r='${14 + (s % 9)}' fill='rgba(255,255,255,.7)'/><path d='M0 ${140 - (s % 25)} L${70 + s % 40} ${80 + s % 30} L${150 + s % 30} ${130 - s % 20} L${220 - s % 20} ${70 + s % 35} L300 ${120 + s % 20} V200 H0z' fill='${c}' opacity='.85'/><path d='M0 170 Q150 ${140 + s % 30} 300 165 V200 H0z' fill='rgba(0,0,0,.35)'/></svg>`);
   };
+  // una de vertical (per veure que el visor la mostra sencera)
+  const fotoVertical = (i) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='1800' viewBox='0 0 200 300'><rect width='200' height='300' fill='${PAL[i % PAL.length][0]}'/><rect x='10' y='10' width='180' height='280' fill='none' stroke='#fff' stroke-width='4'/><text x='100' y='40' font-size='22' text-anchor='middle' fill='#fff'>DALT</text><text x='100' y='280' font-size='22' text-anchor='middle' fill='#fff'>BAIX</text></svg>`);
   const B = "F:\\FOTOS";
   const cfg = {
     versio: 1,
@@ -51,9 +53,9 @@
   const dins = (nom) => {
     const dalt = [], totes = [];
     for (let i = 0; i < 140; i++) {
-      const x = { path: `${B}\\${nom}\\TOTES\\DSC_${String(i + 1).padStart(4, "0")}.JPG`, nom: `DSC_${String(i + 1).padStart(4, "0")}.JPG`, mida: 1, mtime: 0, base: "", mini: foto(i), gran: foto(i), hora: `05/12 ${String(10 + Math.floor(i / 12)).padStart(2, "0")}:${String((i * 7) % 60).padStart(2, "0")}`, a_dalt: i % 2 === 0 };
+      const x = { path: `${B}\\${nom}\\TOTES\\DSC_${String(i + 1).padStart(4, "0")}.JPG`, nom: `DSC_${String(i + 1).padStart(4, "0")}.JPG`, mida: 1, mtime: 0, base: "", mini: foto(i), gran: i % 5 === 3 ? fotoVertical(i) : foto(i), hora: `05/12 ${String(10 + Math.floor(i / 12)).padStart(2, "0")}:${String((i * 7) % 60).padStart(2, "0")}`, a_dalt: i % 2 === 0, dalt_path: "" };
       totes.push(x);
-      if (x.a_dalt) dalt.push({ ...x, path: `${B}\\${nom}\\DSC_${String(i + 1).padStart(4, "0")}_xexifm.jpg`, nom: `DSC_${String(i + 1).padStart(4, "0")}_xexifm.jpg`, logo: true });
+      if (x.a_dalt) { x.dalt_path = `${B}\\${nom}\\DSC_${String(i + 1).padStart(4, "0")}_xexifm.jpg`; dalt.push({ ...x, path: x.dalt_path, nom: `DSC_${String(i + 1).padStart(4, "0")}_xexifm.jpg`, logo: true, totes_path: x.path, dalt_path: undefined, a_dalt: undefined }); }
     }
     return { nom, path: B + "\\" + nom, dalt, totes, nom_totes: "TOTES", estat: "nova", antiga: false };
   };
@@ -62,6 +64,7 @@
     importa: (p) => ({ fetes: p.grups.map((g, i) => ({ nom: g.nom, path: B + "\\" + g.nom, copiats: g.fitxers.length, ja_hi_eren: 0, renomenats: [], logo: g.logo ? g.fitxers.filter((x) => /JPG$/i.test(x)).length : 0, logo_ja: 0, errors: [], accio: g.accio, mini: foto(i + 2) })) }),
     estructura: (p) => ({ fetes: p.noms.map((x) => ({ nom: x, pujades: 40, a_totes: 0, duplicats: 40, logo: 1, errors: [], paperera: "paperera" })) }),
     treu: (p) => ({ fetes: p.paths, on: "paperera", per_esborrar: B + "\\_per_esborrar" }), recupera: (p) => ({ fetes: p.paths, errors: [], noves: p.paths.length }),
+    tria: (p) => ({ posades: p.posa, tretes: p.treu, noves: p.posa.length, errors: [], on: "paperera", per_esborrar: B + "\\_per_esborrar" }),
     logo_solta: (p) => ({ carpeta: p.carpeta, desti: p.carpeta + "\\+ XEXIFM", fetes: 23, ja: 0, errors: [] }),
   };
   const feines = {};

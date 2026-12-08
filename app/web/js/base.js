@@ -5,7 +5,7 @@
    Tot el que triga es una "feina": es demana amb api.comenca() i se'n pregunta
    l'estat cada mig segon (vegeu feina()).
 
-   El cami d'unes fotos:  Importar (targeta -> carpeta + TOTES + logo) -> Carpetes (triar) */
+   El cami d'unes fotos:  Importar (targeta -> TOTES) -> Carpetes (triar; en acceptar, el logo) */
 "use strict";
 
 const S = {
@@ -217,7 +217,7 @@ function obreVisor(llista, i = 0, marca = null) {
   $("#visor").hidden = false;
   pintaVisor();
 }
-function tancaVisor() { $("#visor").hidden = true; $("#vs-img").removeAttribute("src"); if (V.marca && V.marca.enTancar) V.marca.enTancar(); }
+function tancaVisor() { $("#visor").hidden = true; $("#visor").classList.remove("vs-fora"); $("#vs-img").removeAttribute("src"); if (V.marca && V.marca.enTancar) V.marca.enTancar(); }
 function pintaVisor() {
   const x = V.llista[V.i];
   if (!x) return tancaVisor();
@@ -231,7 +231,14 @@ function pintaVisor() {
   $("#vs-ant").disabled = V.i <= 0;
   $("#vs-seg").disabled = V.i >= V.llista.length - 1;
   const M = V.marca;
-  if (M) {
+  $("#visor").classList.toggle("vs-fora", !!(M && M.tipus === "tria" && !M.es(x)));
+  if (M && M.tipus === "tria") {
+    // la tria d'una carpeta: es (o sera) a la carpeta amb el logo?
+    const on = M.es(x), canvi = M.canvi(x);
+    $("#vs-marca").innerHTML = `<button class="btn ${on ? "on-posa" : ""}" id="vs-mrc" title="${on ? "Treure-la de la carpeta" : "Posar-la a la carpeta"}">${ico(on ? "check" : "mes")}${on ? "A la carpeta" : "No hi és"}${canvi ? `<small style="opacity:.75;margin-left:4px">${on ? "(es posarà)" : "(es traurà)"}</small>` : ""} <kbd style="margin-left:4px">X</kbd></button>`;
+    $("#vs-mrc").onclick = () => { M.canvia(x); pintaVisor(); };
+    $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span><span><kbd>X</kbd> posar / treure</span><span><kbd>Ctrl</kbd>+<kbd>Z</kbd> desfer</span><span><kbd>Esc</kbd> tancar</span><span class="apagat">${M.resum()}</span>`;
+  } else if (M) {
     const on = M.es(x);
     $("#vs-marca").innerHTML = `<button class="btn ${on ? (M.tipus === "treu" ? "on-treu" : "on-posa") : ""}" id="vs-mrc">${ico(M.tipus === "treu" ? "x" : "mes")}${on ? (M.tipus === "treu" ? "Es treurà" : "Es posarà") : M.tipus === "treu" ? "Treure-la" : "Posar-la a la carpeta"} <kbd style="margin-left:4px">X</kbd></button>`;
     $("#vs-mrc").onclick = () => { M.canvia(x); pintaVisor(); };
@@ -251,6 +258,13 @@ function lligaVisor() {
     if (e.key === "Escape") tancaVisor();
     else if (e.key === "ArrowLeft") $("#vs-ant").click();
     else if (e.key === "ArrowRight") $("#vs-seg").click();
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z") && V.marca && V.marca.desfes) {
+      const k = V.marca.desfes();
+      const j = k ? V.llista.findIndex((x) => V.marca.clau(x) === k) : -1;
+      if (j >= 0) V.i = j;          // torna a la foto que ha canviat
+      pintaVisor();
+    }
+    else if ((e.key === "x" || e.key === "X" || e.key === " " || e.key === "Delete") && V.marca && V.marca.tipus === "tria") { V.marca.canvia(V.llista[V.i]); pintaVisor(); }
     else if ((e.key === "x" || e.key === "X" || e.key === " " || e.key === "Delete") && V.marca) { e.preventDefault(); V.marca.canvia(V.llista[V.i]); if (e.key !== " " && V.i < V.llista.length - 1 && V.marca.es(V.llista[V.i])) V.i++; pintaVisor(); }
     else return;
     e.preventDefault();

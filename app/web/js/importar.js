@@ -1,8 +1,9 @@
 /* Fotos - importar.js
    IMPORTAR: que hi ha a la targeta, de que ja tens copia i, de la resta, quines
    carpetes et proposo (per dies). Les pots partir o ajuntar, posar-los nom i crear-les:
-       <biblioteca>\<nom>\          les fotos amb el logo (despres hi fas la tria)
-       <biblioteca>\<nom>\TOTES\    totes, sense logo (i RAW i videos) */
+       <biblioteca>\<nom>\TOTES\    totes, sense logo (i RAW i videos)
+   El logo no es posa aqui: a Carpetes hi fas la tria i, en acceptar-la, les triades
+   es posen a <biblioteca>\<nom>\ amb el logo. */
 "use strict";
 
 S.impFonts = null;      // les fonts triades (null = totes les connectades)
@@ -64,7 +65,7 @@ async function analitzaTargeta() {
 }
 
 function preparaImp(r) {
-  const I = { r, talls: new Set(), noms: {}, accio: {}, desti: {}, logo: {}, fora: new Set(), fets: {}, vist: new Set() };
+  const I = { r, talls: new Set(), noms: {}, accio: {}, desti: {}, fora: new Set(), fets: {}, vist: new Set() };
   r.grups.forEach((g) => { if (g.dies[0] > 0) I.talls.add(g.dies[0]); });
   S.imp = I;
 }
@@ -82,7 +83,6 @@ function grupsImp() {
       I.accio[g.k] = sug ? "afegir" : "nova";
       I.desti[g.k] = sug || "";
       I.noms[g.k] = I.noms[g.k] || d[g.dies[0]].dia.slice(0, 7) + " ";
-      I.logo[g.k] = !sug;
     }
     g.suggerida = prop.carpeta || "";
     g.tots = g.dies.flatMap((i) => d[i].fitxers);
@@ -173,7 +173,7 @@ function htmlGrup(g) {
   const existeix = a === "nova" && r.carpetes.some((x) => x.toLowerCase() === nomCarpeta.toLowerCase());
   const arbre = a === "ignora" ? `<div class="apagat petit">No es copien i no te les tornaré a proposar. Ho pots desfer a Configuració › Importar.</div>`
     : a === "sense_classificar" ? `<div class="arbre-desti">${h(r.biblioteca)}${sep()}<b>${h(r.sense_classificar)}</b>${sep()}   ${plural(g.fitxers.length, "fitxer")}, sense logo</div>`
-    : `<div class="arbre-desti">${err ? `<span class="err">${h(err)}</span>` : `${h(r.biblioteca)}${sep()}<b>${h(nomCarpeta)}</b>${sep()}   ${I.logo[k] ? `${plural(fotos.length, "foto")} amb el logo (per fer la tria)` : `<span>sense fotos a dalt</span>`}${existeix ? ` <span style="color:var(--avis)">· ja existeix: s'hi afegeixen</span>` : ""}
+    : `<div class="arbre-desti">${err ? `<span class="err">${h(err)}</span>` : `${h(r.biblioteca)}${sep()}<b>${h(nomCarpeta)}</b>${sep()}   <span class="apagat">la tria amb el logo (la fas després)</span>${existeix ? ` <span style="color:var(--avis)">· ja existeix: s'hi afegeixen</span>` : ""}
       <br>└ ${h(r.estructura.totes)}${sep()}   ${plural(fotos.length, "foto")}${g.n_raw && r.opcions.raw ? ` + ${num(g.n_raw)} RAW` : ""}${g.n_video && r.opcions.videos ? ` + ${plural(g.n_video, "vídeo")}` : ""}, sense logo`}</div>`;
   return `<div class="targeta grup-foto ${fet ? "fet" : ""} ${a === "ignora" ? "ignorat" : ""}" data-k="${k}">
     <div class="gf-cos">
@@ -190,7 +190,6 @@ function htmlGrup(g) {
             .map(([v, ic, t]) => `<button data-accio="${k}:${v}" class="${a === v ? "on" : ""}">${ico(ic)}${t}</button>`).join("")}</div>
           ${a === "nova" ? `<label class="nom-carpeta"><span>${h(nomDe(r.biblioteca))}${sep()}</span><input type="text" data-nom="${k}" value="${h(I.noms[k] || "")}" placeholder="2026-12 Lloc" spellcheck="false"></label>` : ""}
           ${a === "afegir" ? `<select data-desti="${k}"><option value="">Tria la carpeta…</option>${r.carpetes.map((x) => `<option ${x === I.desti[k] ? "selected" : ""}>${h(x)}</option>`).join("")}</select>` : ""}
-          ${a === "nova" || a === "afegir" ? `<label class="fila petit" style="gap:8px"><input type="checkbox" data-logo="${k}" ${I.logo[k] ? "checked" : ""}>Posar-les també a la carpeta amb el logo (per fer-hi la tria)</label>` : ""}
           ${arbre}
         </div>
         <div class="gf-peu"><button class="btn petit" data-galeria="${k}">${ico("ull")}Veure les fotos</button><span class="espai"></span>
@@ -207,7 +206,6 @@ function lligaImportar(G) {
     const [k, v] = b.dataset.accio.split(":");
     I.accio[k] = v;
     if (v === "afegir" && !I.desti[k]) { const g = G.find((x) => x.k === k); I.desti[k] = (g && g.suggerida) || ""; }
-    I.logo[k] = v === "nova" ? true : v === "afegir" ? false : I.logo[k];
     repinta();
     if (v === "nova") { const inp = $(`[data-nom="${k}"]`); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } }
   }));
@@ -224,7 +222,6 @@ function lligaImportar(G) {
     inp.onkeydown = (ev) => { if (ev.key === "Enter" && accioValida(grupsImp().find((x) => x.k === inp.dataset.nom))) fesGrups([inp.dataset.nom]); };
   });
   $$("[data-desti]", c).forEach((s) => (s.onchange = () => { I.desti[s.dataset.desti] = s.value; repinta(); }));
-  $$("[data-logo]", c).forEach((x) => (x.onchange = () => { I.logo[x.dataset.logo] = x.checked; repinta(); }));
   $$("[data-galeria]", c).forEach((b) => (b.onclick = () => galeriaGrup(b.dataset.galeria)));
   $$("[data-fes]", c).forEach((b) => (b.onclick = () => fesGrups([b.dataset.fes])));
   if ($("#i-totes")) $("#i-totes").onclick = () => fesGrups(grupsImp().filter((g) => !I.fets[g.k] && accioValida(g)).map((g) => g.k));
@@ -294,11 +291,11 @@ async function fesGrups(ks) {
   if (!fer.length) { pintaCosImportar(); return; }
   if (fer.length > 1) {
     const ok = await confirma(`Fer ${fer.length} carpetes`, `<ul>${fer.map((g) => `<li><b>${h(I.accio[g.k] === "nova" ? I.noms[g.k].trim() : I.accio[g.k] === "afegir" ? I.desti[g.k] : I.r.sense_classificar)}</b> <span class="apagat">· ${plural(g.fotos.length, "foto")}${I.accio[g.k] === "afegir" ? " (s'hi afegeixen)" : ""}</span></li>`).join("")}</ul>
-      <p class="apagat petit">Es copien a ${h(I.r.estructura.totes)} i, les que tenen el logo marcat, també a la carpeta amb el logo. De la targeta no s'esborra res.</p>`, "Endavant");
+      <p class="apagat petit">Es copien a ${h(I.r.estructura.totes)}, sense logo. Després, a cada carpeta, tries les que hi vols amb el logo. De la targeta no s'esborra res.</p>`, "Endavant");
     if (!ok) return;
   }
   const grups = fer.map((g) => ({
-    k: g.k, accio: I.accio[g.k], logo: !!I.logo[g.k] && I.accio[g.k] !== "sense_classificar",
+    k: g.k, accio: I.accio[g.k], logo: false,
     nom: I.accio[g.k] === "nova" ? I.noms[g.k].trim() : I.accio[g.k] === "afegir" ? I.desti[g.k] : I.r.sense_classificar,
     fitxers: g.fitxers.map((x) => x.path),
   }));

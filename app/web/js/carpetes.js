@@ -1,7 +1,7 @@
 /* Fotos - carpetes.js
    CARPETES: la biblioteca com un prestatge d'albums, una carpeta per dins (TRIAR:
-   treure les que no vols i recuperar-ne de TOTES) i passar les carpetes d'abans a
-   l'estructura nova. */
+   marcar a TOTES les que vols a la carpeta amb el logo i acceptar-ho) i passar les
+   carpetes d'abans a l'estructura nova. */
 "use strict";
 
 const ESTATS = {
@@ -48,7 +48,7 @@ function pintaCarpetes() {
       <div class="tapa">${x.portada ? `<img loading="lazy" src="${h(x.portada)}" alt="">` : `<div class="sense">${ico("imatge")}</div>`}
         ${x.estat !== "nova" ? `<span class="etiqueta ${cls}">${ico(ic)}${t}</span>` : ""}</div>
       <div class="nom" title="${h(x.nom)}">${h(x.nom)}</div>
-      <div class="det">${x.estat === "antiga" ? `<span>${num(x.n_orig)} triades</span>` : `<span>${num(x.n_logo)} amb logo</span>`}${x.te_totes ? `<span>${num(x.n_totes)} a TOTES</span>` : ""}${x.n_video ? `<span>${plural(x.n_video, "vídeo")}</span>` : ""}<span>${mida(x.mida)}</span></div></div>`;
+      <div class="det">${x.estat === "antiga" ? `<span>${num(x.n_orig)} triades</span>` : (x.n_logo || !x.te_totes ? `<span>${num(x.n_logo)} amb logo</span>` : `<span style="color:var(--ambar)">per triar</span>`)}${x.te_totes ? `<span>${num(x.n_totes)} a TOTES</span>` : ""}${x.n_video ? `<span>${plural(x.n_video, "vídeo")}</span>` : ""}<span>${mida(x.mida)}</span></div></div>`;
   }).join("");
   c.innerHTML = `
     ${antigues ? `<div class="avis-caixa mb fila"><div style="flex:1"><b>${plural(antigues, "carpeta")} amb l'estructura d'abans.</b>
@@ -114,87 +114,170 @@ async function obreEstructura(noms = null) {
   pinta();
 }
 
-/* ================================================================== UNA CARPETA PER DINS (TRIAR) */
-S.dinsPest = "dalt";
+/* ================================================================== UNA CARPETA PER DINS (TRIAR)
+   Importar nomes copia a TOTES. Aqui, a la pestanya de TOTES, les fotos il·luminades son
+   les que son (o seran) a la carpeta amb el logo i les fosques les que no. El cercle de
+   cada foto (o la X al visor) nomes canvia una MARCA: no es toca res fins que acceptes
+   la tria. Llavors es posa el logo a les noves i les que treus van a la paperera
+   (l'original sempre es queda a TOTES, aixi que tot es pot tornar a posar).
+
+   Les marques es guarden per carpeta: { canvis: Map(clau -> la vull a la carpeta?), hist }.
+   La clau d'una foto es la seva ruta a TOTES (la de dalt hi apunta amb totes_path). */
+S.dinsPest = "totes";
 S.dinsMida = 150;
+S.tries = {};
+
+const clauFoto = (x) => (x.totes_path !== undefined ? x.totes_path || x.path : x.path);
+const esDalt = (x) => (x.totes_path !== undefined ? true : !!x.a_dalt);   // on es ara
+function triaDe(nom) {
+  if (!S.tries[nom]) {
+    let g = [];
+    try { g = JSON.parse(localStorage.getItem("tria:" + nom) || "[]"); } catch (e) { g = []; }
+    S.tries[nom] = { canvis: new Map(Array.isArray(g) ? g : []), hist: [] };
+  }
+  return S.tries[nom];
+}
+function desaTria(nom) {
+  const T = S.tries[nom];
+  try { if (T.canvis.size) localStorage.setItem("tria:" + nom, JSON.stringify([...T.canvis])); else localStorage.removeItem("tria:" + nom); } catch (e) { /* res */ }
+}
+/* La vull a la carpeta? (el que hi ha ara, o el que he marcat) */
+function vol(x) {
+  const T = triaDe(S.dins.nom), k = clauFoto(x);
+  return T.canvis.has(k) ? T.canvis.get(k) : esDalt(x);
+}
+const teCanvi = (x) => triaDe(S.dins.nom).canvis.has(clauFoto(x));
+function canviaTria(x) {
+  const T = triaDe(S.dins.nom), k = clauFoto(x), nou = !vol(x);
+  T.hist.push([k, T.canvis.has(k) ? T.canvis.get(k) : null]);
+  if (nou === esDalt(x)) T.canvis.delete(k); else T.canvis.set(k, nou);
+  desaTria(S.dins.nom);
+}
+/* Desfa l'ultim canvi; torna la clau de la foto que ha canviat (o null) */
+function desfesTria() {
+  const T = triaDe(S.dins.nom), u = T.hist.pop();
+  if (!u) return null;
+  if (u[1] === null) T.canvis.delete(u[0]); else T.canvis.set(u[0], u[1]);
+  desaTria(S.dins.nom);
+  return u[0];
+}
+function resumTria() {
+  const D = S.dins, T = triaDe(D.nom);
+  const posa = D.totes.filter((x) => !x.a_dalt && T.canvis.get(x.path) === true);
+  const treu = D.dalt.filter((x) => T.canvis.get(clauFoto(x)) === false);
+  return { posa, treu, n: D.dalt.length - treu.length + posa.length };
+}
+
 VISTES.carpeta = async (nom) => {
+  const y = S.dins && S.dins.nom === nom ? vista().scrollTop : 0;
   vista().innerHTML = `<div class="buit-gran"><svg class="diafragma gira"><use href="#i-diafragma"/></svg></div>`;
   const r = await api().fotos_carpeta(nom);
   if (S.vista !== "carpeta") return;
   if (!r || r.error) { vista().innerHTML = capEina(h(nom), "") + `<div class="avis-caixa">${h(r ? r.error : "No l'he pogut llegir.")}</div>`; return; }
-  const abans = S.dins && S.dins.nom === nom ? S.dins : null;
-  S.dins = { ...r, treu: abans ? abans.treu : new Set(), posa: abans ? abans.posa : new Set() };
-  // les marques de fotos que ja no hi son, fora
-  const hi = new Set([...r.dalt, ...r.totes].map((x) => x.path));
-  [...S.dins.treu].forEach((p) => { if (!hi.has(p)) S.dins.treu.delete(p); });
-  [...S.dins.posa].forEach((p) => { if (!hi.has(p)) S.dins.posa.delete(p); });
-  if (!r.dalt.length && r.totes.length) S.dinsPest = "totes";
+  S.dins = r;
+  // les marques de fotos que ja no hi son, o que ja estan com volies, fora
+  const T = triaDe(nom), ara = new Map();
+  r.totes.forEach((x) => ara.set(x.path, !!x.a_dalt));
+  r.dalt.forEach((x) => ara.set(clauFoto(x), true));
+  for (const [k, v] of [...T.canvis]) if (!ara.has(k) || ara.get(k) === v) T.canvis.delete(k);
+  T.hist = T.hist.filter(([k]) => ara.has(k));
+  desaTria(nom);
   pintaDins();
+  vista().scrollTop = y;
 };
 
+function htmlTria(x, i) {
+  const v = vol(x), c = teCanvi(x);
+  return `<div class="foto tria ${v ? "dins" : "fora"} ${c ? "canvi" : ""}" data-i="${i}">
+    ${x.mini ? `<img loading="lazy" decoding="async" src="${h(x.mini)}" alt="">` : `<div class="sense">${ico("imatge")}</div>`}
+    ${x.hora ? `<span class="hora">${h(x.hora)}</span>` : ""}${c ? `<span class="xip-canvi">${v ? "es posarà" : "es traurà"}</span>` : ""}
+    <button class="marc" title="${v ? "Treure-la de la carpeta (X)" : "Posar-la a la carpeta (X)"}">${ico(v ? "check" : "mes")}</button></div>`;
+}
+
 function pintaDins() {
-  const D = S.dins, falten = D.totes.filter((x) => !x.a_dalt);
-  const pest = S.dinsPest;
-  const llista = pest === "dalt" ? D.dalt : D.totes;
-  const marca = pest === "dalt" ? "treu" : "posa";
-  const set = pest === "dalt" ? D.treu : D.posa;
-  const nMarc = set.size;
+  const D = S.dins;
+  if (!D.totes.length) S.dinsPest = "dalt";
+  const pest = S.dinsPest, llista = pest === "dalt" ? D.dalt : D.totes;
   vista().innerHTML = `<div class="cap"><div><button class="btn petit fantasma tornar" data-ves='${q(["carpetes"])}'>${ico("esq")}Carpetes</button><h1>${h(D.nom)}</h1>
-      <p>${D.dalt.length ? `${plural(D.dalt.length, "foto")} a la carpeta` : "Encara no hi ha cap foto a la carpeta"} · ${plural(D.totes.length, "foto")} a ${h(D.nom_totes)}${falten.length && D.dalt.length ? ` · ${plural(falten.length, "foto")} no triades` : ""}</p></div>
+      <p id="d-resum"></p></div>
     <div class="accions"><span class="mida-mini" title="Mida de les miniatures">${ico("imatge")}<input type="range" id="d-mida" min="100" max="300" value="${S.dinsMida}"></span>
       <button class="btn" data-carpeta='${q(D.path)}'>${ico("carpeta")}Obrir</button></div></div>
     ${D.antiga || D.estat === "sense_logo" ? `<div class="avis-caixa mb fila"><div style="flex:1"><b>Aquesta carpeta té l'estructura d'abans.</b> <span class="suau">Passa-la a la nova perquè la tria funcioni amb el logo.</span></div><button class="btn prim" id="d-estr">${ico("estructura")}Passar-la a la nova</button></div>` : ""}
-    <div class="pestanyes"><button data-p="dalt" class="${pest === "dalt" ? "on" : ""}">${ico("imatge")}A la carpeta (amb logo) <em>${num(D.dalt.length)}</em></button>
-      <button data-p="totes" class="${pest === "totes" ? "on" : ""}">${ico("albums")}${h(D.nom_totes)} <em>${num(D.totes.length)}</em></button></div>
-    <p class="suau petit">${pest === "dalt"
-      ? `Clica una foto per veure-la en gran i passa amb les fletxes. Amb la <b>X</b> marques les que no vols: en acabar, «Treure» les envia a la paperera. L'original sempre es queda a ${h(D.nom_totes)}.`
-      : `Totes les fotos, sense logo. Les que no són a la carpeta les pots tornar a posar (amb el logo) marcant-les amb el <b>+</b>.`}</p>
-    ${llista.length ? `<div class="contactes" id="d-fotos" style="--m:${S.dinsMida}px">${llista.map((x, i) => htmlFoto(x, i, {
-        marca: pest === "dalt" || !x.a_dalt ? marca : "", marcada: set.has(x.path), cls: pest === "totes" && x.a_dalt ? "ja-dalt" : "" })).join("")}</div>`
-      : `<div class="targeta buit-gran">${pest === "dalt" ? `No hi ha cap foto amb logo. Ves a ${h(D.nom_totes)} per posar-n'hi.` : "No hi ha res."}</div>`}
-    ${nMarc ? `<div class="barra-accio"><span class="suau">${pest === "dalt" ? `${plural(nMarc, "foto")} per treure` : `${plural(nMarc, "foto")} per posar a la carpeta`}</span><span class="espai"></span>
-      <button class="btn fantasma" id="d-desmarca">Desmarcar</button>
-      <button class="btn gran ${pest === "dalt" ? "perill" : "prim"}" id="d-fes">${pest === "dalt" ? `${ico("paperera")}Treure-les` : `${ico("mes")}Posar-les amb el logo`}</button></div>` : ""}`;
+    <div class="pestanyes">${D.totes.length ? `<button data-p="totes" class="${pest === "totes" ? "on" : ""}">${ico("albums")}Tria · ${h(D.nom_totes)} <em>${num(D.totes.length)}</em></button>` : ""}
+      <button data-p="dalt" class="${pest === "dalt" ? "on" : ""}">${ico("imatge")}A la carpeta (amb logo) <em>${num(D.dalt.length)}</em></button></div>
+    <p class="suau petit">${pest === "totes"
+      ? `Les <b>il·luminades</b> són les que van a la carpeta amb el logo; les fosques, no. Clica una foto per veure-la en gran i passa amb les fletxes: amb la <b>X</b> (o el cercle) la poses o la treus. Són només marques: no es toca res fins que acceptes la tria.`
+      : `Les que ara són a la carpeta, amb el logo. Amb la <b>X</b> marques les que vols treure; en acceptar la tria van a la paperera i l'original es queda a ${h(D.nom_totes)}.`}</p>
+    ${llista.length ? `<div class="contactes" id="d-fotos" style="--m:${S.dinsMida}px">${llista.map((x, i) => htmlTria(x, i)).join("")}</div>`
+      : `<div class="targeta buit-gran">${pest === "dalt" ? `Encara no hi ha cap foto a la carpeta. Tria-les a ${h(D.nom_totes)}.` : "No hi ha res."}</div>`}
+    <div class="barra-accio" id="d-barra" hidden></div>`;
   $$("[data-p]").forEach((b) => (b.onclick = () => { S.dinsPest = b.dataset.p; pintaDins(); }));
   $("#d-mida").oninput = (e) => { S.dinsMida = +e.target.value; pintaRang(e.target); const g = $("#d-fotos"); if (g) g.style.setProperty("--m", S.dinsMida + "px"); };
   pintaRang($("#d-mida"));
   if ($("#d-estr")) $("#d-estr").onclick = () => obreEstructura([D.nom]);
   const M = {
-    tipus: marca,
-    es: (x) => set.has(x.path),
-    canvia: (x) => { if (pest === "totes" && x.a_dalt) return; set.has(x.path) ? set.delete(x.path) : set.add(x.path); },
-    resum: () => `${num(set.size)} ${pest === "dalt" ? "per treure" : "per posar"}`,
-    enTancar: () => pintaDins(),
+    tipus: "tria", es: vol, canvi: teCanvi, canvia: canviaTria, clau: clauFoto,
+    desfes: desfesTria,
+    resum: () => { const R = resumTria(); return `${plural(R.n, "foto")} a la carpeta${R.posa.length || R.treu.length ? ` · ${num(R.posa.length + R.treu.length)} canvis per acceptar` : ""}`; },
+    enTancar: () => { const y = vista().scrollTop; pintaDins(); vista().scrollTop = y; },
   };
-  $$("#d-fotos .foto").forEach((el) => (el.onclick = (ev) => {
-    const x = llista[+el.dataset.i];
-    if (ev.target.closest(".marc")) { M.canvia(x); el.classList.toggle("marcada", set.has(x.path)); actualitzaBarraDins(); return; }
-    obreVisor(llista, +el.dataset.i, pest === "totes" && !falten.length ? null : M);
-  }));
-  if ($("#d-desmarca")) $("#d-desmarca").onclick = () => { set.clear(); pintaDins(); };
-  if ($("#d-fes")) $("#d-fes").onclick = () => (pest === "dalt" ? treuFotos() : posaFotos());
+  const g = $("#d-fotos");
+  if (g) g.onclick = (ev) => {
+    const el = ev.target.closest(".foto");
+    if (!el) return;
+    const i = +el.dataset.i, x = llista[i];
+    if (ev.target.closest(".marc")) { canviaTria(x); el.outerHTML = htmlTria(x, i); refrescaTria(); return; }
+    obreVisor(llista, i, M);
+  };
+  refrescaTria();
 }
-function actualitzaBarraDins() {
-  // la barra d'abaix apareix/desapareix: el mes senzill es repintar mantenint la posicio
-  const y = vista().scrollTop;
-  pintaDins();
-  vista().scrollTop = y;
+
+/* El resum de dalt i la barra d'abaix (sense repintar les fotos) */
+function refrescaTria() {
+  const D = S.dins, T = triaDe(D.nom), R = resumTria(), b = $("#d-barra");
+  if (!b) return;
+  const fora = D.totes.length - R.n;
+  $("#d-resum").innerHTML = `${R.n ? `${plural(R.n, "foto")} a la carpeta` : "Encara no hi ha cap foto a la carpeta"} · ${plural(D.totes.length, "foto")} a ${h(D.nom_totes)}${D.totes.length && fora > 0 ? ` · ${plural(fora, "foto")} no triades` : ""}`;
+  b.hidden = !T.canvis.size;
+  if (b.hidden) { b.innerHTML = ""; return; }
+  b.innerHTML = `<span>${[R.posa.length ? `<b style="color:var(--ok)">${plural(R.posa.length, "foto")}</b> per posar amb el logo` : "", R.treu.length ? `<b style="color:var(--err)">${plural(R.treu.length, "foto")}</b> per treure` : ""].filter(Boolean).join(" · ")}</span>
+    <span class="espai"></span>
+    <button class="btn fantasma" id="d-desfes" ${T.hist.length ? "" : "disabled"} title="Desfer l'últim canvi (Ctrl+Z)">${ico("refresca")}Desfer</button>
+    <button class="btn fantasma" id="d-descarta">Descartar els canvis</button>
+    <button class="btn gran prim" id="d-fes">${ico("check")}Acceptar la tria</button>`;
+  $("#d-desfes").onclick = () => desfesDins();
+  $("#d-descarta").onclick = async () => {
+    if (!(await confirma("Descartar els canvis", "Es treuen totes les marques i la carpeta es queda com està ara.", "Descartar-los"))) return;
+    T.canvis.clear(); T.hist = []; desaTria(D.nom);
+    const y = vista().scrollTop; pintaDins(); vista().scrollTop = y;
+  };
+  $("#d-fes").onclick = () => aplicaTria();
 }
-async function treuFotos() {
-  const D = S.dins, paths = [...D.treu];
-  if (!(await confirma(`Treure ${plural(paths.length, "foto")}`, `Les fotos amb logo van a la paperera. Els originals continuen a <b>${h(D.nom_totes)}</b>: si te'n penedeixes, les pots tornar a posar des d'allà.`, "Treure-les"))) return;
-  const e = await feina("treu", { nom: D.nom, paths, _titol: `Tria de «${D.nom}»: traient ${paths.length}` }, { silenci: true });
-  if (e && e.resultat) {
-    toast(`${plural(e.resultat.fetes.length, "foto")} fora${e.resultat.on === "per_esborrar" ? " (a la carpeta _per_esborrar de la biblioteca)" : " (a la paperera)"}.`, "ok");
-    D.treu.clear();
-  }
+function desfesDins() {
+  if (!desfesTria()) return;
+  const y = vista().scrollTop; pintaDins(); vista().scrollTop = y;
+}
+document.addEventListener("keydown", (e) => {
+  if (S.vista !== "carpeta" || !S.dins || !$("#visor").hidden || !$("#modal").hidden) return;
+  if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z") && !e.target.closest("input,textarea")) { e.preventDefault(); desfesDins(); }
+});
+
+async function aplicaTria() {
+  const D = S.dins, T = triaDe(D.nom), R = resumTria();
+  if (!R.posa.length && !R.treu.length) return;
+  const sense = R.treu.filter((x) => !x.totes_path).length;
+  const ok = await confirma("Acceptar la tria",
+    `${R.posa.length ? `<p><b>${plural(R.posa.length, "foto")}</b> es posen a la carpeta amb el logo.</p>` : ""}
+     ${R.treu.length ? `<p><b>${plural(R.treu.length, "foto")}</b> amb el logo van a la paperera. L'original es queda a <b>${h(D.nom_totes)}</b>: si te'n penedeixes, la tornes a marcar.</p>` : ""}
+     ${sense ? `<p style="color:var(--avis)">Compte: ${sense === 1 ? "una d'aquestes no té" : `${num(sense)} d'aquestes no tenen`} l'original a ${h(D.nom_totes)}.</p>` : ""}`, "Acceptar");
+  if (!ok) return;
+  const e = await feina("tria", { nom: D.nom, posa: R.posa.map((x) => x.path), treu: R.treu.map((x) => x.path), _titol: `Tria de «${D.nom}»` }, { silenci: true });
+  if (e && e.resultat && e.estat !== "error") {
+    const r = e.resultat;
+    toast(`<b>Tria feta.</b><br><small>${[r.posades.length ? `${plural(r.posades.length, "foto")} a la carpeta amb el logo` : "", r.tretes.length ? `${plural(r.tretes.length, "foto")} fora (${r.on === "per_esborrar" ? "a _per_esborrar" : "a la paperera"})` : ""].filter(Boolean).join(" · ")}${r.errors && r.errors.length ? ` · ${plural(r.errors.length, "error")}` : ""}</small>`, r.errors && r.errors.length ? "avis" : "ok");
+    T.hist = [];
+  } else if (e && e.estat === "error") toast("<b>Error</b><br>" + h(e.error), "err");
   S.carp = null;
-  if (S.vista === "carpeta") VISTES.carpeta(D.nom);
-}
-async function posaFotos() {
-  const D = S.dins, paths = [...D.posa];
-  const e = await feina("recupera", { nom: D.nom, paths, _titol: `Tria de «${D.nom}»: posant-ne ${paths.length}` }, { silenci: true });
-  if (e && e.resultat) { toast(`${plural(e.resultat.fetes.length, "foto")} a la carpeta, amb el logo.`, "ok"); D.posa.clear(); }
-  S.carp = null;
-  if (S.vista === "carpeta") VISTES.carpeta(D.nom);
+  // en tornar a llegir la carpeta, les marques que ja s'han fet desapareixen soles
+  if (S.vista === "carpeta" && S.dins && S.dins.nom === D.nom) VISTES.carpeta(D.nom);
 }

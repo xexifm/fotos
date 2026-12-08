@@ -9,7 +9,9 @@ IMPORTAR: de la targeta (o qualsevol font) a la biblioteca.
    que ja tens, et proposa afegir-les-hi.
 2. importa(): per a cada grup que confirmes:
       <biblioteca>\\<nom>\\TOTES\\   totes les fotos, sense logo (i RAW i videos)
-      <biblioteca>\\<nom>\\          totes les fotos amb el logo (despres hi fas la tria)
+   El logo NO es posa aqui (des del 8/12/2026): a Carpetes l'usuari fa la tria i,
+   en acceptar-la, carpetes.aplica_tria() posa el logo a les triades (a dalt).
+   Un grup amb logo=True encara es fa com abans.
    No esborra ni toca res de la targeta.
 """
 import datetime as dt
@@ -280,7 +282,7 @@ def importa(f, grups, opcions=None):
             nom = g["nom"].strip()
             desti = os.path.join(bib, nom)
             dir_totes = os.path.join(desti, totes_nom)
-            logo_si = bool(g.get("logo", True))
+            logo_si = bool(g.get("logo", False))
         ja_hi_era = os.path.isdir(desti)
         f.say("")
         f.say("== %s  (%d fitxers)%s" % (nom, len(fx), "  [ja existia: hi afegeixo]" if ja_hi_era and g.get("accio") == "nova" else ""))
