@@ -52,6 +52,9 @@ Altres subcarpetes (`Analogiques`) no es toquen mai.
 5. Els `.bat` en ASCII pur i CRLF.
 6. Tot proces fill amb `sistema.popen/run` (CREATE_NO_WINDOW).
 7. La configuracio es desa sola (no hi ha boto Desar).
+9. **Port de la finestra**: `main._port_finestra()` (42031 o el seguent lliure). El pywebview, sense
+   `http_port`, fa servir el 42001 a TOTS els programes: amb el de MUSICA obert, la finestra de
+   Fotos carregava la pagina de MUSICA (8/12/2026).
 8. CSS: `svg { width:16px }` per defecte (sense mida, les icones dins de text sortien gegants).
    El visor (`#visor`, z 45) va per sobre del modal (z 40).
 

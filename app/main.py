@@ -125,12 +125,36 @@ def obre_finestra(debug=False):
     magatzem = config.ruta_dades("webview", "x").rsplit(os.sep, 1)[0]
     _neteja_cau_web(magatzem)
     try:
-        webview.start(debug=debug, http_server=True, private_mode=False, storage_path=magatzem)
+        webview.start(debug=debug, http_server=True, private_mode=False, storage_path=magatzem,
+                      http_port=_port_finestra())
     finally:
         from nucli.feines import GESTOR
         GESTOR.atura_tot()
         _esborra_pid()
     return 0
+
+
+PORT_FINESTRA = 42031
+
+
+def _port_finestra():
+    """El port del servidor que fa la finestra. El pywebview fa servir sempre el 42001 si
+       no li'n dius cap: amb el programa de MUSICA obert, la finestra de Fotos carregava
+       la pagina de MUSICA. Un port fix (la configuracio que la finestra desa al navegador
+       va per port) i, si esta ocupat, el seguent lliure."""
+    import socket
+    for p in range(PORT_FINESTRA, PORT_FINESTRA + 40):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                s.bind(("127.0.0.1", p))
+                return p
+            except OSError:
+                continue
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:     # qualsevol de lliure (no el 42001)
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def _en_tancar():
