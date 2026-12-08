@@ -27,14 +27,17 @@ MESOS = ["gener", "febrer", "marc", "abril", "maig", "juny", "juliol", "agost", 
 # ---------------------------------------------------------------------------
 #  Analitzar
 # ---------------------------------------------------------------------------
-def _span_carpetes(idx, tall):
-    """Per a cada carpeta de la biblioteca, els dies que hi ha fotos."""
+def _span_carpetes(idx, tall, totes="TOTES"):
+    """Per a cada carpeta de la biblioteca, els dies que hi ha fotos. Si te TOTES,
+       nomes es miren aquestes: son les originals (una foto de la tria retocada
+       mesos despres allargaria les dates del viatge)."""
     out = {}
     for top, fx in idx["carpetes"].items():
         if not top:
             continue
+        orig = [x for x in fx if x["rel"].split(os.sep)[1:2] == [totes] and len(x["rel"].split(os.sep)) > 2]
         dies = set()
-        for x in fx:
+        for x in orig or fx:
             if x["tipus"] in ("foto", "raw", "video"):
                 dies.add(fitxers.dia_de(dt.datetime.fromtimestamp(x["mtime"]), tall))
         if dies:
@@ -153,7 +156,7 @@ def analitza(f, fonts=None):
         })
 
     # --- proposta de carpetes
-    spans = _span_carpetes(idx, tall)
+    spans = _span_carpetes(idx, tall, c["estructura"].get("totes") or "TOTES")
     dies_carpeta = {top: _dies_de_carpeta(ds) for top, ds in spans.items()}
     no_tocar = c["carpetes"].get("no_tocar") or []
     grups = []

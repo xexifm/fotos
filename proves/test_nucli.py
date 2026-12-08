@@ -197,3 +197,12 @@ def test_config_primer_cop(tmp_path, monkeypatch):
     c = config.carrega()
     assert c["estructura"]["totes"] == "TOTES" and c["marca"]["mida"] == 10
     assert "biblioteca" in config.falta_per_comencar(c)
+
+
+def test_foto_retocada_no_allarga_el_viatge(entorn, f):
+    # una foto de la tria modificada un mes despres no fa que el 20/12 sigui de Catalunya nord
+    p = os.path.join(entorn["bib"], "2026-09 Catalunya nord", "DSC_0001.JPG")
+    t = dt.datetime(2026, 12, 20, 12).timestamp()
+    os.utime(p, (t, t))
+    r = importar.analitza(f)
+    assert all(g["carpeta"] == "" for g in r["grups"])
