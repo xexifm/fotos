@@ -242,3 +242,19 @@ def test_tria_no_toca_res_de_fora(entorn, f):
     res = carpetes.aplica_tria(f, "2026-12 N", posa=[p], treu=[p, fo["totes"][0]["path"]])
     assert os.path.exists(p) and os.path.exists(fo["totes"][0]["path"])
     assert res["posades"] == [] and res["tretes"] == []
+
+
+def test_tria_sense_logo_no_treu_res(entorn, f):
+    """Si no troba el PNG del logo, peta abans de treure cap foto."""
+    import pytest
+    r = importar.analitza(f)
+    paths = [x["path"] for x in r["dies"][0]["fitxers"]]
+    importar.importa(f, [{"accio": "nova", "nom": "2026-12 N", "fitxers": paths}])
+    fo = carpetes.fotos("2026-12 N")
+    carpetes.aplica_tria(f, "2026-12 N", posa=[fo["totes"][0]["path"]])
+    fo = carpetes.fotos("2026-12 N")
+    config.actualitza({"marca": {"fitxer": os.path.join(entorn["bib"], "no_hi_es.png")}})
+    os.rename(config.fitxer_marca(), config.fitxer_marca() + ".amagat") if os.path.isfile(config.fitxer_marca()) else None
+    with pytest.raises(RuntimeError):
+        carpetes.aplica_tria(f, "2026-12 N", posa=[fo["totes"][1]["path"]], treu=[fo["dalt"][0]["path"]])
+    assert os.path.exists(fo["dalt"][0]["path"])

@@ -112,11 +112,18 @@ def aplica(origen, desti, m):
         os.makedirs(os.path.dirname(desti) or ".", exist_ok=True)
         tmp = desti + ".part"
         try:
-            im.save(tmp, "JPEG", **kw)
+            try:
+                im.save(tmp, "JPEG", **kw)
+            except Exception:
+                kw.pop("xmp", None)
+                im.save(tmp, "JPEG", **kw)
+            os.replace(tmp, desti)
         except Exception:
-            kw.pop("xmp", None)
-            im.save(tmp, "JPEG", **kw)
-        os.replace(tmp, desti)
+            try:                              # que no quedi un .part a mitges
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
     finally:
         im.close()
     try:

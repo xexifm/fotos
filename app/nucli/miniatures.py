@@ -25,8 +25,11 @@ _feina = threading.Semaphore(4)
 _grans = OrderedDict()          # memoria de les ultimes grans
 
 
+_SAL = os.urandom(16)            # cada sessio, adreces diferents: no es poden endevinar a partir de la ruta
+
+
 def _tok(path):
-    return hashlib.sha1(os.path.normcase(os.path.abspath(path)).encode("utf-8", "surrogatepass")).hexdigest()[:20]
+    return hashlib.sha1(_SAL + os.path.normcase(os.path.abspath(path)).encode("utf-8", "surrogatepass")).hexdigest()[:20]
 
 
 def url(path, mida="p"):

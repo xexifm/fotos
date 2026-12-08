@@ -387,7 +387,10 @@ def aplica_tria(f, nom, posa=None, treu=None):
         raise RuntimeError("No trobo la carpeta %s" % nom)
     dalt_n = os.path.normcase(os.path.abspath(path))
     totes_n = os.path.normcase(os.path.abspath(os.path.join(path, totes)))
-    fora, on = [], ""
+    m = marca.opcions(c)
+    if posa:
+        marca.logo(m["fitxer"])          # si no troba el logo, que peti ARA (abans de treure res)
+    fora, on, errs = [], "", []
     if treu:
         f.say("== Traient %d fotos de la carpeta" % len(treu))
     for i, p in enumerate(treu):
@@ -398,9 +401,13 @@ def aplica_tria(f, nom, posa=None, treu=None):
             continue
         if not os.path.isfile(p):
             continue
-        on = a_la_paperera(p, c)
-        fora.append(p)
-    parelles, errs, noves = [], [], 0
+        try:
+            on = a_la_paperera(p, c)
+            fora.append(p)
+        except Exception as e:           # una que no es pot treure no atura la resta
+            errs.append((os.path.basename(p), str(e)))
+            f.say("   !! %s: %s" % (os.path.basename(p), e))
+    parelles, noves = [], 0
     if posa:
         f.say("== Posant %d fotos a la carpeta, amb el logo" % len(posa))
         for p in posa:
@@ -408,7 +415,8 @@ def aplica_tria(f, nom, posa=None, treu=None):
                 f.say("   !! %s no es de %s: no la toco" % (p, totes))
                 continue
             parelles.append((p, os.path.join(path, marca.nom_amb_logo(os.path.basename(p), sufix))))
-        noves, _ja, errs = marca.en_lot(f, parelles, marca.opcions(c), "Posant el logo")
+        noves, _ja, e2 = marca.en_lot(f, parelles, m, "Posant el logo")
+        errs += e2
     posades = [d for _o, d in parelles if os.path.exists(d)]
     f.say("OK %s: %d a la carpeta amb el logo, %d fora (%s)" % (
         nom, len(posades), len(fora), "a la paperera" if on == "paperera" else "a _per_esborrar" if on else "-"))
