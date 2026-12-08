@@ -7,6 +7,10 @@ amb el logo XEXI FM. Substitueix els antics `Marca aigua.bat` i `Organitza FOTOS
 
 - **Doble clic a `Fotos.bat`**. El primer cop prepara el Python i les llibreries
   (un parell de minuts); després s'obre directament.
+- **El primer cop, `suport\Instalar.bat`**: connecta la carpeta a GitHub (perquè
+  *Actualitzar* funcioni), prepara el Python i crea l'accés directe. En un ordinador
+  nou, aquest sol `.bat` baixa el programa sencer de github.com/xexifm/fotos.
+- **`Actualitzar.bat`** (o Configuració › Programa) baixa l'última versió.
 - Per tenir-lo a la barra de tasques: **Configuració › Programa › Accés directe**, i
   després clic dret a l'accés directe de l'escriptori › *Ancora a la barra de tasques*.
 

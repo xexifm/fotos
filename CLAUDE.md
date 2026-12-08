@@ -59,8 +59,8 @@ Altres subcarpetes (`Analogiques`) no es toquen mai.
 
 - No s'ha pogut provar a Windows des de la sessio on es va escriure (Linux): finestra real,
   paperera, accés directe, deteccio de targetes (`GetDriveTypeW`), velocitat del logo.
-- Al PC (`Documents\FOTOS`) encara no hi ha `.git`: les eines remotes no hi poden escriure. Si l'usuari
-  crea el repo `xexifm/fotos` i fa `git init` + `git remote add origin` + push des d'alla, l'Actualitzar.bat
-  i el boto d'actualitzacions ja funcionen (com al de musica).
+- Repo: github.com/xexifm/fotos (creat el 8/12/2026). La carpeta del PC es va instal.lar sense `.git`
+  (les eines remotes no hi poden escriure); `suport\Instalar.bat` la connecta (git init + fetch +
+  reset, sense tocar els fitxers) i crea l'acces directe.
 - Prova en sec amb les dades reals (8/12/2026, sense tocar res): 23 carpetes amb l'estructura d'abans,
   cap conflicte; la targeta te 131 fotos noves del 5-6/12/2026. Logo: ~0,6 s per foto de 24 MP (1 fil).
