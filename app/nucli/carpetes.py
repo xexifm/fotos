@@ -1,0 +1,388 @@
+# -*- coding: utf-8 -*-
+"""
+Les carpetes de la biblioteca.
+
+ESTRUCTURA NOVA (la que fa el programa en importar):
+    2026-06 London\\                 les fotos AMB logo (despres hi fas la tria)
+    2026-06 London\\TOTES\\          totes les fotos SENSE logo (+ RAW i videos)
+
+ESTRUCTURA ANTIGA (la dels .bat):
+    2026-06 London\\                 la tria, sense logo
+    2026-06 London\\+ XEXIFM\\       la tria amb logo
+    2026-06 London\\TOTES\\          totes (no sempre hi era)
+
+Passar a la nova (pla() -> l'usuari ho mira -> aplica()):
+  - les de "+ XEXIFM" pugen a la carpeta;
+  - les de la tria sense logo van a TOTES; si TOTES ja en tenia una copia
+    identica (es comprova byte a byte), la de sobre va a la paperera;
+  - les de la tria que no tenien logo, se'l posen;
+  - "+ XEXIFM" buida, fora. Les altres subcarpetes (Analogiques...) no es toquen.
+
+TRIAR: a la carpeta hi ha totes amb logo; les que treus van a la paperera
+(l'original continua a TOTES) i les pots tornar a posar des de TOTES.
+"""
+import datetime as dt
+import filecmp
+import os
+import re
+import shutil
+
+from . import config, fitxers, marca, miniatures, sistema
+from .feines import escriu_report
+
+
+def _noms(c):
+    return (c["estructura"].get("totes") or "TOTES", c["estructura"].get("sufix") or "",
+            c["estructura"].get("antiga") or "+ XEXIFM")
+
+
+def _es_foto(x):
+    return x["tipus"] in ("foto", "imatge")
+
+
+def descriu(nom, fx, c):
+    """L'estat d'una carpeta a partir dels seus fitxers (de fitxers.index_biblioteca)."""
+    totes, sufix, antiga = _noms(c)
+    arrel, logo, orig, sub_antiga, sub_totes, altres = [], [], [], [], [], {}
+    for x in fx:
+        parts = x["rel"].split(os.sep)
+        if len(parts) == 2:
+            arrel.append(x)
+            (logo if fitxers.es_amb_logo(x["nom"], sufix) else orig).append(x)
+        elif parts[1] == antiga:
+            sub_antiga.append(x)
+        elif parts[1] == totes:
+            sub_totes.append(x)
+        else:
+            altres[parts[1]] = altres.get(parts[1], 0) + 1
+    no_tocar = config.coincideix(nom, c["carpetes"].get("no_tocar") or []) or nom == c["carpetes"].get("sense_classificar")
+    orig_logo = [x for x in orig if os.path.splitext(x["nom"])[1].lower() in config.EXT_LOGO]
+    if no_tocar:
+        estat = "no_tocar"
+    elif sub_antiga:
+        estat = "antiga"
+    elif orig_logo:
+        estat = "sense_logo"
+    elif logo or sub_totes:
+        estat = "nova"
+    else:
+        estat = "buida"
+    dates = sorted(dt.datetime.fromtimestamp(x["mtime"]) for x in fx if x["tipus"] in ("foto", "raw", "video"))
+    m = re.match(r"^(\d{4})-(\d{2})", nom)
+    portada = next((x["path"] for x in logo), "") or next((x["path"] for x in orig_logo), "") or \
+        next((x["path"] for x in sub_antiga if _es_foto(x)), "") or next((x["path"] for x in sub_totes if _es_foto(x)), "")
+    return {
+        "nom": nom, "estat": estat, "any": int(m.group(1)) if m else None, "mes": int(m.group(2)) if m else None,
+        "n_logo": len(logo), "n_orig": len(orig), "n_antiga": len(sub_antiga),
+        "n_totes": sum(1 for x in sub_totes if _es_foto(x)), "n_raw": sum(1 for x in fx if x["tipus"] == "raw"),
+        "n_video": sum(1 for x in fx if x["tipus"] == "video"), "n": len(fx),
+        "te_totes": bool(sub_totes), "altres": sorted(altres),
+        "des": dates[0].date().isoformat() if dates else "", "fins": dates[-1].date().isoformat() if dates else "",
+        "mida": sum(x["mida"] for x in fx),
+        "portada": miniatures.url(portada),
+    }
+
+
+def llista(f):
+    c = config.carrega()
+    f.say("== Llegint la biblioteca")
+    idx = fitxers.index_biblioteca(c, f)
+    ign = c["carpetes"].get("ignora") or []
+    noms = set(k for k in idx["carpetes"] if k)
+    try:
+        for e in os.scandir(idx["arrel"]):
+            if e.is_dir() and not config.coincideix(e.name, ign) and not e.name.startswith(("$", ".")) \
+                    and e.name != "System Volume Information":
+                noms.add(e.name)
+    except OSError:
+        pass
+    carpetes = [descriu(n, idx["carpetes"].get(n, []), c) for n in noms]
+    carpetes.sort(key=lambda x: x["nom"].lower(), reverse=True)
+    n_estat = {}
+    for x in carpetes:
+        n_estat[x["estat"]] = n_estat.get(x["estat"], 0) + 1
+    f.say("OK %d carpetes" % len(carpetes))
+    return {"biblioteca": idx["arrel"], "carpetes": carpetes, "estats": n_estat,
+            "n_fitxers": idx["n"], "n_arrel": len(idx["carpetes"].get("", []))}
+
+
+# ---------------------------------------------------------------------------
+#  Paperera: la de Windows si el disc en te; si no (targetes, alguns USB), una
+#  carpeta _per_esborrar a la biblioteca, que esborres tu quan vulguis.
+# ---------------------------------------------------------------------------
+def a_la_paperera(path, c=None):
+    c = c or config.carrega()
+    if sistema.ES_WIN and config.tipus_unitat(path) == 3:
+        sistema.a_la_paperera(path)
+        return "paperera"
+    bib = config.biblioteca(c)
+    try:
+        rel = os.path.relpath(path, bib)
+        if rel.startswith(".."):
+            raise ValueError
+    except ValueError:
+        rel = os.path.basename(path)
+    desti = os.path.join(bib, "_per_esborrar", rel)
+    os.makedirs(os.path.dirname(desti), exist_ok=True)
+    if os.path.exists(desti):
+        base, ext = os.path.splitext(desti)
+        i = 2
+        while os.path.exists("%s (%d)%s" % (base, i, ext)):
+            i += 1
+        desti = "%s (%d)%s" % (base, i, ext)
+    shutil.move(path, desti)
+    return "per_esborrar"
+
+
+def _mou(o, d):
+    os.makedirs(os.path.dirname(d), exist_ok=True)
+    if os.path.exists(d):
+        raise OSError("ja hi ha %s" % d)
+    os.replace(o, d) if os.path.splitdrive(o)[0] == os.path.splitdrive(d)[0] else shutil.move(o, d)
+
+
+# ---------------------------------------------------------------------------
+#  Passar a l'estructura nova
+# ---------------------------------------------------------------------------
+def pla_carpeta(path, c):
+    """Que caldria fer per passar una carpeta a l'estructura nova. Nomes mira."""
+    totes, sufix, antiga = _noms(c)
+    dir_ant = os.path.join(path, antiga)
+    dir_tot = os.path.join(path, totes)
+    ops = []
+
+    def fitxers_de(d):
+        try:
+            return sorted([e for e in os.scandir(d) if e.is_file() and fitxers.tipus_de(os.path.splitext(e.name)[1])],
+                          key=lambda e: e.name.lower())
+        except OSError:
+            return []
+    arrel = fitxers_de(path)
+    noms_arrel = {e.name.lower(): e for e in arrel}
+    ants = fitxers_de(dir_ant)
+    noms_ant = {e.name.lower() for e in ants}
+    tots = {e.name.lower(): e for e in fitxers_de(dir_tot)}
+    for e in ants:
+        if e.name.lower() in noms_arrel:
+            a = noms_arrel[e.name.lower()]
+            ops.append({"op": "duplicat_logo", "de": e.path, "igual": a.path} if a.stat().st_size == e.stat().st_size
+                       else {"op": "conflicte", "de": e.path, "motiu": "ja n'hi ha una amb el mateix nom a la carpeta"})
+        else:
+            ops.append({"op": "puja", "de": e.path, "a": os.path.join(path, e.name)})
+    for e in arrel:
+        if fitxers.es_amb_logo(e.name, sufix):
+            continue
+        ext = os.path.splitext(e.name)[1].lower()
+        amb_logo = marca.nom_amb_logo(e.name, sufix)
+        te_logo = amb_logo.lower() in noms_ant or amb_logo.lower() in noms_arrel
+        if e.name.lower() in tots:
+            t = tots[e.name.lower()]
+            if t.stat().st_size == e.stat().st_size:
+                ops.append({"op": "duplicat", "de": e.path, "igual": t.path})
+            else:
+                base, x = os.path.splitext(e.name)
+                ops.append({"op": "a_totes", "de": e.path, "a": os.path.join(dir_tot, base + "_2" + x)})
+            font = t.path if t.stat().st_size == e.stat().st_size else os.path.join(dir_tot, os.path.splitext(e.name)[0] + "_2" + ext)
+        else:
+            ops.append({"op": "a_totes", "de": e.path, "a": os.path.join(dir_tot, e.name)})
+            font = os.path.join(dir_tot, e.name)
+        if ext in config.EXT_LOGO and not te_logo:
+            ops.append({"op": "logo", "de": font, "a": os.path.join(path, amb_logo)})
+    if os.path.isdir(dir_ant):
+        ops.append({"op": "treu_antiga", "de": dir_ant})
+    return ops
+
+
+def pla(f, noms=None):
+    c = config.carrega()
+    bib = config.biblioteca(c)
+    l = llista(f)
+    triables = [x for x in l["carpetes"] if x["estat"] in ("antiga", "sense_logo")]
+    if noms:
+        triables = [x for x in triables if x["nom"] in noms]
+    out = []
+    for x in triables:
+        f.comprova()
+        ops = pla_carpeta(os.path.join(bib, x["nom"]), c)
+        if not ops:
+            continue
+        cnt = {}
+        for o in ops:
+            cnt[o["op"]] = cnt.get(o["op"], 0) + 1
+        out.append({"nom": x["nom"], "estat": x["estat"], "portada": x["portada"], "comptes": cnt,
+                    "te_totes": x["te_totes"], "altres": x["altres"],
+                    "conflictes": [os.path.basename(o["de"]) + ": " + o["motiu"] for o in ops if o["op"] == "conflicte"]})
+    f.say("OK %d carpetes per passar a l'estructura nova" % len(out))
+    return {"carpetes": out, "noms": {"totes": c["estructura"]["totes"], "antiga": c["estructura"]["antiga"],
+                                      "sufix": c["estructura"]["sufix"]}}
+
+
+def aplica(f, noms):
+    """Passa les carpetes 'noms' a l'estructura nova."""
+    c = config.carrega()
+    bib = config.biblioteca(c)
+    m = marca.opcions(c)
+    fetes = []
+    f.parcial = {"fetes": fetes}
+    for i, nom in enumerate(noms):
+        f.comprova()
+        path = os.path.join(bib, nom)
+        if not os.path.isdir(path):
+            continue
+        ops = pla_carpeta(path, c)
+        f.say("")
+        f.say("== %s" % nom)
+        f.progres(i, len(noms), nom)
+        R = {"nom": nom, "pujades": 0, "a_totes": 0, "duplicats": 0, "logo": 0, "errors": [], "paperera": ""}
+        logos = []
+        for o in ops:
+            try:
+                if o["op"] == "puja":
+                    _mou(o["de"], o["a"])
+                    R["pujades"] += 1
+                elif o["op"] == "a_totes":
+                    _mou(o["de"], o["a"])
+                    R["a_totes"] += 1
+                elif o["op"] == "duplicat":
+                    if filecmp.cmp(o["de"], o["igual"], shallow=False):
+                        R["paperera"] = a_la_paperera(o["de"], c)
+                        R["duplicats"] += 1
+                    else:            # mateixa mida pero no iguals: no s'esborra res, va a TOTES amb un altre nom
+                        base, x = os.path.splitext(o["igual"])
+                        d = base + "_2" + x
+                        _mou(o["de"], d)
+                        R["a_totes"] += 1
+                        f.say("   %s no era identica a la de TOTES: la guardo com a %s" % (os.path.basename(o["de"]), os.path.basename(d)))
+                elif o["op"] == "duplicat_logo":
+                    if filecmp.cmp(o["de"], o["igual"], shallow=False):
+                        R["paperera"] = a_la_paperera(o["de"], c)
+                        R["duplicats"] += 1
+                    else:
+                        R["errors"].append([os.path.basename(o["de"]), "a la carpeta n'hi ha una de diferent amb el mateix nom"])
+                elif o["op"] == "logo":
+                    logos.append((o["de"], o["a"]))
+                elif o["op"] == "conflicte":
+                    R["errors"].append([os.path.basename(o["de"]), o["motiu"]])
+            except Exception as e:
+                R["errors"].append([os.path.basename(o.get("de", "")), str(e)])
+                f.say("   !! %s: %s" % (os.path.basename(o.get("de", "")), e))
+        if logos:
+            fe, _ja, errs = marca.en_lot(f, [(a, b) for a, b in logos if os.path.exists(a)], m, "Posant el logo (%s)" % nom)
+            R["logo"] = fe
+            R["errors"] += [list(x) for x in errs]
+        dir_ant = os.path.join(path, c["estructura"]["antiga"])
+        if os.path.isdir(dir_ant):
+            try:
+                os.rmdir(dir_ant)
+            except OSError:
+                resta = os.listdir(dir_ant)
+                f.say("   %s no ha quedat buida (%d fitxers): no la toco." % (c["estructura"]["antiga"], len(resta)))
+        f.say("OK %s: %d pujades, %d a TOTES, %d duplicades fora, %d logos" % (nom, R["pujades"], R["a_totes"], R["duplicats"], R["logo"]))
+        fetes.append(R)
+    escriu_report(f, "Estructura nova", [("Carpetes", len(fetes)),
+                                        ("Duplicades fora", sum(x["duplicats"] for x in fetes)),
+                                        ("Errors", sum(len(x["errors"]) for x in fetes))],
+                  [("Carpetes", "", ["%s: %d pujades, %d a TOTES, %d duplicades a la paperera, %d logos"
+                                     % (x["nom"], x["pujades"], x["a_totes"], x["duplicats"], x["logo"]) for x in fetes])])
+    return {"fetes": fetes}
+
+
+# ---------------------------------------------------------------------------
+#  Una carpeta per dins: triar
+# ---------------------------------------------------------------------------
+def fotos(nom):
+    """Les fotos d'una carpeta: les de dalt (amb logo) i les de TOTES."""
+    c = config.carrega()
+    bib = config.biblioteca(c)
+    totes, sufix, antiga = _noms(c)
+    path = os.path.join(bib, nom)
+    if not os.path.isdir(path):
+        raise RuntimeError("No trobo la carpeta %s" % nom)
+
+    def llegeix(d):
+        out = []
+        try:
+            for e in os.scandir(d):
+                if e.is_file() and os.path.splitext(e.name)[1].lower() in config.EXT_LOGO:
+                    st = e.stat()
+                    out.append({"path": e.path, "nom": e.name, "mida": st.st_size, "mtime": st.st_mtime})
+        except OSError:
+            pass
+        out.sort(key=lambda x: (x["mtime"], x["nom"]))
+        return out
+    dalt = llegeix(path)
+    baix = llegeix(os.path.join(path, totes))
+    base_dalt = {os.path.splitext(x["nom"])[0].lower() for x in dalt}
+    sl = len(sufix)
+    for x in dalt:
+        x["logo"] = fitxers.es_amb_logo(x["nom"], sufix)
+        x["base"] = os.path.splitext(x["nom"])[0][:-sl] if (x["logo"] and sl) else os.path.splitext(x["nom"])[0]
+        x["mini"], x["gran"] = miniatures.url(x["path"], "p"), miniatures.url(x["path"], "g")
+        x["hora"] = dt.datetime.fromtimestamp(x["mtime"]).strftime("%d/%m %H:%M")
+    for x in baix:
+        b = os.path.splitext(x["nom"])[0]
+        x["base"] = b
+        x["a_dalt"] = (b + sufix).lower() in base_dalt or b.lower() in base_dalt
+        x["mini"], x["gran"] = miniatures.url(x["path"], "p"), miniatures.url(x["path"], "g")
+        x["hora"] = dt.datetime.fromtimestamp(x["mtime"]).strftime("%d/%m %H:%M")
+    l = descriu(nom, [dict(x, rel=os.path.relpath(x["path"], bib), tipus=fitxers.tipus_de(os.path.splitext(x["nom"])[1]))
+                      for x in dalt + baix], c)
+    return {"nom": nom, "path": path, "dalt": dalt, "totes": baix, "nom_totes": totes, "estat": l["estat"],
+            "antiga": os.path.isdir(os.path.join(path, antiga))}
+
+
+def treu(f, nom, paths):
+    """Les fotos amb logo que no vols: a la paperera (l'original es queda a TOTES)."""
+    c = config.carrega()
+    bib = config.biblioteca(c)
+    dins = os.path.normcase(os.path.join(bib, nom)) + os.sep
+    fetes, on = [], ""
+    for i, p in enumerate(paths):
+        f.comprova()
+        f.progres(i, len(paths), "Traient fotos")
+        if not os.path.normcase(p).startswith(dins) or os.path.dirname(os.path.normcase(p)) != os.path.normcase(os.path.join(bib, nom)):
+            f.say("   !! %s no es de la carpeta: no la toco" % p)
+            continue
+        if not os.path.isfile(p):
+            continue
+        on = a_la_paperera(p, c)
+        fetes.append(p)
+    f.say("OK %d fotos fora (%s)" % (len(fetes), "a la paperera" if on == "paperera" else "a _per_esborrar"))
+    return {"fetes": fetes, "on": on, "per_esborrar": os.path.join(bib, "_per_esborrar")}
+
+
+def recupera(f, nom, paths):
+    """Fotos de TOTES que tornen a dalt, amb el logo."""
+    c = config.carrega()
+    bib = config.biblioteca(c)
+    totes, sufix, _a = _noms(c)
+    path = os.path.join(bib, nom)
+    parelles = [(p, os.path.join(path, marca.nom_amb_logo(os.path.basename(p), sufix))) for p in paths
+                if os.path.dirname(os.path.normcase(p)) == os.path.normcase(os.path.join(path, totes))]
+    fe, ja, errs = marca.en_lot(f, parelles, marca.opcions(c), "Posant el logo")
+    return {"fetes": [d for _o, d in parelles if os.path.exists(d)], "errors": errs, "noves": fe}
+
+
+def logo_solta(f, carpeta, desti=None):
+    """El que feia arrossegar una carpeta damunt del Marca aigua.bat: posa el logo a
+       les fotos d'aquella carpeta (no a les subcarpetes) i les deixa a 'desti'
+       (per defecte, la subcarpeta de la configuracio: "+ XEXIFM")."""
+    c = config.carrega()
+    m = marca.opcions(c)
+    sufix = c["estructura"]["sufix"] or ""
+    if not os.path.isdir(carpeta):
+        raise RuntimeError("No trobo la carpeta %s" % carpeta)
+    desti = desti or os.path.join(carpeta, c["marca"].get("solta") or "+ XEXIFM")
+    parelles = []
+    for e in sorted(os.scandir(carpeta), key=lambda e: e.name.lower()):
+        if e.is_file() and os.path.splitext(e.name)[1].lower() in config.EXT_LOGO and not fitxers.es_amb_logo(e.name, sufix):
+            parelles.append((e.path, os.path.join(desti, marca.nom_amb_logo(e.name, sufix))))
+    if not parelles:
+        raise RuntimeError("A %s no hi ha fotos (les de les subcarpetes no es miren)." % carpeta)
+    f.say("== %s -> %s" % (carpeta, desti))
+    fe, ja, errs = marca.en_lot(f, parelles, m)
+    f.say("OK %d fetes, %d ja hi eren, %d errors" % (fe, ja, len(errs)))
+    escriu_report(f, "Logo a una carpeta", [("Carpeta", carpeta), ("Fetes", fe), ("Ja hi eren", ja), ("Errors", len(errs))],
+                  [("Errors", "", ["%s: %s" % e for e in errs] or None)])
+    return {"carpeta": carpeta, "desti": desti, "fetes": fe, "ja": ja, "errors": errs,
+            "mini": miniatures.url(next((d for _o, d in parelles if os.path.exists(d)), ""))}

@@ -1,0 +1,4 @@
+# Llibreries del programa. Les instal.la sol suport\Preparar.bat.
+pywebview==6.2.1
+Pillow>=10.0
+pywin32>=306; sys_platform == "win32"

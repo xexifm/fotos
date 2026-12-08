@@ -1,0 +1,63 @@
+# Notes per a Claude (mantenir entre sessions)
+
+Programa d'escriptori (Windows) per importar fotos de la targeta de la Nikon a la
+biblioteca (`F:\FOTOS`) amb el logo XEXI FM. Germà del programa de MUSICA
+(`Documents\MUSICA`, repo xexifm/musica): mateixa base (pywebview + feines en segon pla +
+accés directe ancorable). Substitueix `F:\FOTOS\Marca aigua.bat` i `Organitza FOTOS.bat`
+(no s'han esborrat: l'usuari decideix).
+
+## Com provar-ho
+
+```bash
+python3 -m pytest -q proves                                    # nucli (fotos de mentida amb EXIF)
+NODE_PATH=$(npm root -g) node proves/ui/captures.js /tmp/cap   # captures de cada pantalla (mock_api.js)
+```
+
+`FOTOS_DADES` canvia la carpeta de dades (les proves la posen a un temporal).
+
+## Estructura de carpetes (decidit amb l'usuari, 8/12/2026)
+
+```
+<biblioteca>\AAAA-MM Lloc\          totes les fotos AMB logo (nom + "_xexifm".jpg); hi fa la tria
+<biblioteca>\AAAA-MM Lloc\TOTES\    totes SENSE logo + RAW (NEF) + videos
+```
+Abans (els .bat): tria sense logo a dalt + `+ XEXIFM\` (tria amb logo) + `TOTES\` (no sempre).
+`carpetes.pla_carpeta` / `aplica` passen de l'antiga a la nova (pla -> l'usuari ho mira -> aplicar).
+Altres subcarpetes (`Analogiques`) no es toquen mai.
+
+## Arquitectura
+
+| Fitxer | Que fa |
+|---|---|
+| `app/main.py` | Entrada. Instancia unica (port 47831), `--crea-acces`, `SetErrorMode` (lectors de targetes buits). |
+| `app/api.py` | Metodes que crida la finestra. `FEINES`: tipus -> (titol, funcio, exclusiva). |
+| `app/nucli/config.py` | `%LOCALAPPDATA%\Fotos\config.json`. Primer cop: busca `X:\FOTOS` amb el PNG del logo. `fonts()` = les de la config + qualsevol `X:\DCIM` extraible. |
+| `app/nucli/fitxers.py` | Recorre carpetes, clau = NOM+mida (com el .bat), data EXIF (cau `dates.json`), dia que acaba a les 6h. |
+| `app/nucli/importar.py` | `analitza` (que te copia, dies, grups proposats, carpeta existent suggerida) i `importa` (TOTES + logo). |
+| `app/nucli/marca.py` | Port exacte del Marca aigua.bat: gira per EXIF, 10% costat llarg, baix-dreta, q95, EXIF amb orientacio 1, mateixa mtime. 4 fils. |
+| `app/nucli/carpetes.py` | Llista/estat de carpetes, estructura nova, triar (`treu` a la paperera, `recupera` de TOTES amb logo), `logo_solta`. |
+| `app/nucli/miniatures.py` | Servidor local 127.0.0.1 (port aleatori) de miniatures (360 px, a cau) i grans (1800 px). Nomes fitxers registrats. |
+| `app/nucli/feines.py`, `instancia.py`, `sistema.py` | Copiats del de musica (sense Spotify/Soulseek/tasca programada). |
+| `app/web/` | La finestra: `index.html`, `estil.css` (cambra fosca, ambre), `js/` (un fitxer per pantalla; `base.js` primer, `arrencada.js` l'ultim). |
+
+## Regles
+
+1. **Cap ruta fixa.** Tot a la configuracio.
+2. **No es toca mai la targeta** (nomes es llegeix). Copiar: `.part` + `os.replace`, es verifica la mida,
+   es conserva la data (`copystat`). Si ja hi ha un fitxer diferent amb el mateix nom: `NOM_2.ext`.
+3. **Res s'esborra de debo.** Paperera de Windows si el disc es fix (`GetDriveTypeW == 3`); si no,
+   `<biblioteca>\_per_esborrar\...`. Abans d'enviar un duplicat a la paperera: `filecmp` byte a byte.
+4. Carpetes `no_tocar` (Sense classificar, `2026-01 Costa Rica*`): ni logo ni estructura, pero
+   compten com a "ja copiades". `ignora` (XnViewMP, _per_esborrar): ni es llegeixen.
+5. Els `.bat` en ASCII pur i CRLF.
+6. Tot proces fill amb `sistema.popen/run` (CREATE_NO_WINDOW).
+7. La configuracio es desa sola (no hi ha boto Desar).
+8. CSS: `svg { width:16px }` per defecte (sense mida, les icones dins de text sortien gegants).
+   El visor (`#visor`, z 45) va per sobre del modal (z 40).
+
+## Pendent / idees
+
+- No s'ha pogut provar a Windows des de la sessio on es va escriure (Linux): finestra real,
+  paperera, accés directe, deteccio de targetes (`GetDriveTypeW`), velocitat del logo.
+- Sense remot de GitHub encara (git local). Si l'usuari crea `xexifm/fotos`, `git remote add origin`
+  i l'Actualitzar.bat i el boto d'actualitzacions ja funcionen.
