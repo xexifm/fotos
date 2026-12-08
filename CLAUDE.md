@@ -27,7 +27,10 @@ Abans (els .bat): tria sense logo a dalt + `+ XEXIFM\` (tria amb logo) + `TOTES\
 **Tria (decidit amb l'usuari, 8/12/2026):** importar NOMES copia a `TOTES` (sense logo). A la carpeta,
 pestanya TOTES: il.luminades = a la carpeta amb logo, fosques = no. Marcar (cercle / X al visor) nomes
 canvia una marca (Ctrl+Z desfa; es guarda a `localStorage` per carpeta). "Acceptar la tria" ->
-feina `tria` = `carpetes.aplica_tria(nom, posa, treu)`: logo a les noves, paperera a les tretes.
+feina `tria` = `carpetes.aplica_tria(nom, posa, treu)`: logo a les noves, paperera a les tretes
+(totes d'un sol cop, `sistema.a_la_paperera_varies`). Marques, fotos mirades i posicio: `<dades>\tries.json`
+(`api.tria_llegeix/tria_desa`). Rafega = fotos amb <= 2 s de diferencia (mtime), es calcula a la finestra.
+Despres d'un canvi, `refrescaCarpeta(nom)` (JS) torna a llegir nomes aquella carpeta (`api.carpeta_info`).
 Altres subcarpetes (`Analogiques`) no es toquen mai.
 
 ## Arquitectura
@@ -41,7 +44,8 @@ Altres subcarpetes (`Analogiques`) no es toquen mai.
 | `app/nucli/importar.py` | `analitza` (que te copia, dies, grups proposats, carpeta existent suggerida) i `importa` (nomes TOTES). |
 | `app/nucli/marca.py` | Port exacte del Marca aigua.bat: gira per EXIF, 10% costat llarg, baix-dreta, q95, EXIF amb orientacio 1, mateixa mtime. 4 fils. |
 | `app/nucli/carpetes.py` | Llista/estat de carpetes, estructura nova, triar (`aplica_tria`; `treu`/`recupera` encara hi son), `logo_solta`. |
-| `app/nucli/miniatures.py` | Servidor local 127.0.0.1 (port aleatori) de miniatures (360 px, a cau) i grans (1800 px). Nomes fitxers registrats. |
+| `app/nucli/miniatures.py` | Servidor local 127.0.0.1 (port aleatori) de miniatures (`p` 360 px, a cau), grans (`g` 1800) i a mida real (`o`, zoom). Nomes fitxers registrats; tokens amb sal per sessio. |
+| `app/nucli/exportar.py` | `exporta` (Compartir: copies petites de les triades) i `copia_seguretat` (incremental, mai esborra; NO exclusiva, un lock propi). |
 | `app/nucli/feines.py`, `instancia.py`, `sistema.py` | Copiats del de musica (sense Spotify/Soulseek/tasca programada). |
 | `app/web/` | La finestra: `index.html`, `estil.css` (cambra fosca, ambre), `js/` (un fitxer per pantalla; `base.js` primer, `arrencada.js` l'ultim). |
 

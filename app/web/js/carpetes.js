@@ -12,6 +12,8 @@ const ESTATS = {
   buida: ["", "carpeta", "Buida"],
 };
 S.carpFiltre = "totes";
+// importada (ja te TOTES) pero encara sense cap foto a la carpeta
+const perTriar = (x) => x.estat === "nova" && x.te_totes && !x.n_logo;
 S.carpText = "";
 
 VISTES.carpetes = async (refresca = false) => {
@@ -35,7 +37,7 @@ function pintaCarpetes() {
   if (!c || !S.carp) return;
   const L = S.carp, est = L.estats || {};
   const txt = S.carpText.trim().toLowerCase();
-  const passa = (x) => (S.carpFiltre === "totes" || x.estat === S.carpFiltre) && (!txt || x.nom.toLowerCase().includes(txt));
+  const passa = (x) => (S.carpFiltre === "totes" || x.estat === S.carpFiltre || (S.carpFiltre === "per_triar" && perTriar(x))) && (!txt || x.nom.toLowerCase().includes(txt));
   const llista = L.carpetes.filter(passa);
   const antigues = (est.antiga || 0) + (est.sense_logo || 0);
   let any = null;
@@ -48,13 +50,13 @@ function pintaCarpetes() {
       <div class="tapa">${x.portada ? `<img loading="lazy" src="${h(x.portada)}" alt="">` : `<div class="sense">${ico("imatge")}</div>`}
         ${x.estat !== "nova" ? `<span class="etiqueta ${cls}">${ico(ic)}${t}</span>` : ""}</div>
       <div class="nom" title="${h(x.nom)}">${h(x.nom)}</div>
-      <div class="det">${x.estat === "antiga" ? `<span>${num(x.n_orig)} triades</span>` : (x.n_logo || !x.te_totes ? `<span>${num(x.n_logo)} amb logo</span>` : `<span style="color:var(--ambar)">per triar</span>`)}${x.te_totes ? `<span>${num(x.n_totes)} a TOTES</span>` : ""}${x.n_video ? `<span>${plural(x.n_video, "vídeo")}</span>` : ""}<span>${mida(x.mida)}</span></div></div>`;
+      <div class="det">${x.estat === "antiga" ? `<span>${num(x.n_orig)} triades</span>` : (perTriar(x) ? `<span style="color:var(--ambar)">per triar</span>` : `<span>${num(x.n_logo)} amb logo</span>`)}${x.te_totes ? `<span>${num(x.n_totes)} a TOTES</span>` : ""}${x.n_video ? `<span>${plural(x.n_video, "vídeo")}</span>` : ""}<span>${mida(x.mida)}</span></div></div>`;
   }).join("");
   c.innerHTML = `
     ${antigues ? `<div class="avis-caixa mb fila"><div style="flex:1"><b>${plural(antigues, "carpeta")} amb l'estructura d'abans.</b>
         <span class="suau">A la nova, quan entres a la carpeta ja hi tens les fotos amb el logo, i a TOTES totes les altres.</span></div>
         <button class="btn prim" id="c-estructura">${ico("estructura")}Veure com quedaria</button></div>` : ""}
-    <div class="fila mb"><div class="pastilles">${[["totes", "Totes", L.carpetes.length], ["nova", "Estructura nova", est.nova], ["antiga", "Estructura d'abans", est.antiga], ["sense_logo", "Sense logo", est.sense_logo], ["no_tocar", "No es toquen", est.no_tocar]]
+    <div class="fila mb"><div class="pastilles">${[["totes", "Totes", L.carpetes.length], ["per_triar", "Per triar", L.carpetes.filter(perTriar).length], ["nova", "Estructura nova", est.nova], ["antiga", "Estructura d'abans", est.antiga], ["sense_logo", "Sense logo", est.sense_logo], ["no_tocar", "No es toquen", est.no_tocar]]
       .filter(([v, , n]) => v === "totes" || n).map(([v, t, n]) => `<button class="pastilla ${S.carpFiltre === v ? "on" : ""}" data-filtre="${v}">${t} <em>${num(n || 0)}</em></button>`).join("")}</div>
       <span class="espai"></span><span class="apagat petit">${h(L.biblioteca)} · ${num(L.n_fitxers)} fitxers</span>
       <button class="ico" title="Obrir la carpeta" data-carpeta='${q(L.biblioteca)}'>${ico("carpeta")}</button></div>
@@ -62,6 +64,25 @@ function pintaCarpetes() {
   $$("[data-filtre]", c).forEach((b) => (b.onclick = () => { S.carpFiltre = b.dataset.filtre; pintaCarpetes(); }));
   $$("[data-obre-c]", c).forEach((b) => (b.onclick = () => mostra("carpeta", JSON.parse(b.dataset.obreC))));
   if ($("#c-estructura")) $("#c-estructura").onclick = () => obreEstructura();
+}
+
+/* Despres d'un canvi a unes carpetes concretes: nomes es tornen a llegir aquestes
+   (llegir tota la biblioteca al disc F: pot trigar uns quants segons). */
+async function refrescaCarpeta(...noms) {
+  if (!S.carp) return;
+  for (const nom of [...new Set(noms)]) {
+    let x = null;
+    try { x = await api().carpeta_info(nom); } catch (e) { x = null; }
+    if (!S.carp) return;
+    const C = S.carp.carpetes, i = C.findIndex((y) => y.nom === nom), vell = i >= 0 ? C[i] : null;
+    if (x) { if (i >= 0) C[i] = x; else C.push(x); } else if (i >= 0) C.splice(i, 1);
+    S.carp.n_fitxers += (x ? x.n : 0) - (vell ? vell.n : 0);
+  }
+  S.carp.carpetes.sort((a, b) => (!a.any - !b.any) || (a.nom.toLowerCase() < b.nom.toLowerCase() ? 1 : -1));
+  const est = {};
+  S.carp.carpetes.forEach((x) => (est[x.estat] = (est[x.estat] || 0) + 1));
+  S.carp.estats = est;
+  actualitzaXips();
 }
 
 /* ================================================================== ESTRUCTURA NOVA */
@@ -100,13 +121,13 @@ async function obreEstructura(noms = null) {
       const noms = P.carpetes.filter((x) => sel.has(x.nom)).map((x) => x.nom);
       tancaModal();
       const e2 = await feina("estructura", { noms, _titol: noms.length === 1 ? `Estructura nova: ${noms[0]}` : `Estructura nova: ${noms.length} carpetes` }, { silenci: true });
-      S.carp = null;
+      await refrescaCarpeta(...noms);
       if (e2 && e2.estat === "fet") {
         const r = e2.resultat.fetes || [];
         const pap = r.some((x) => x.paperera === "per_esborrar");
         toast(`<b>${plural(r.length, "carpeta")} a l'estructura nova.</b><br><small>${num(r.reduce((a, x) => a + x.duplicats, 0))} còpies repetides ${pap ? "a la carpeta _per_esborrar de la biblioteca" : "a la paperera"}.</small>`, "ok");
       } else if (e2 && e2.estat === "error") toast("<b>Error</b><br>" + h(e2.error), "err");
-      if (S.vista === "carpetes") VISTES.carpetes(true);
+      if (S.vista === "carpetes") pintaCarpetes();
       else if (S.vista === "carpeta" && S.dins) VISTES.carpeta(S.dins.nom);
       actualitzaXips();
     };
@@ -121,25 +142,37 @@ async function obreEstructura(noms = null) {
    la tria. Llavors es posa el logo a les noves i les que treus van a la paperera
    (l'original sempre es queda a TOTES, aixi que tot es pot tornar a posar).
 
-   Les marques es guarden per carpeta: { canvis: Map(clau -> la vull a la carpeta?), hist }.
-   La clau d'una foto es la seva ruta a TOTES (la de dalt hi apunta amb totes_path). */
+   Per carpeta es guarda (al programa, tries.json): les marques {clau -> la vull?}, les
+   fotos que ja has mirat al visor i l'ultima que miraves (per continuar-hi).
+   La clau d'una foto es la seva ruta a TOTES (la de dalt hi apunta amb totes_path).
+   RAFEGA: fotos seguides amb com a molt 2 segons entre l'una i l'altra. */
 S.dinsPest = "totes";
 S.dinsMida = 150;
+S.dinsFiltre = "totes";
 S.tries = {};
 
 const clauFoto = (x) => (x.totes_path !== undefined ? x.totes_path || x.path : x.path);
 const esDalt = (x) => (x.totes_path !== undefined ? true : !!x.a_dalt);   // on es ara
-function triaDe(nom) {
-  if (!S.tries[nom]) {
-    let g = [];
-    try { g = JSON.parse(localStorage.getItem("tria:" + nom) || "[]"); } catch (e) { g = []; }
-    S.tries[nom] = { canvis: new Map(Array.isArray(g) ? g : []), hist: [] };
-  }
+const nouTria = (d = {}) => ({ canvis: new Map(d.canvis || []), vistes: new Set(d.vistes || []), pos: d.pos || "", hist: [] });
+const triaDe = (nom) => S.tries[nom] || (S.tries[nom] = nouTria());
+async function carregaTria(nom) {
+  if (S.tries[nom]) return S.tries[nom];
+  let d = {};
+  try { d = (await api().tria_llegeix(nom)) || {}; } catch (e) { d = {}; }
+  // abans les marques es desaven a la finestra: es passen al programa
+  try {
+    const v = JSON.parse(localStorage.getItem("tria:" + nom) || "null");
+    if (Array.isArray(v) && v.length && !(d.canvis || []).length) d.canvis = v;
+    localStorage.removeItem("tria:" + nom);
+  } catch (e) { /* res */ }
+  S.tries[nom] = nouTria(d);
   return S.tries[nom];
 }
 function desaTria(nom) {
   const T = S.tries[nom];
-  try { if (T.canvis.size) localStorage.setItem("tria:" + nom, JSON.stringify([...T.canvis])); else localStorage.removeItem("tria:" + nom); } catch (e) { /* res */ }
+  if (!T) return;
+  clearTimeout(T._t);
+  T._t = setTimeout(() => api().tria_desa(nom, { canvis: [...T.canvis], vistes: [...T.vistes], pos: T.pos }), 300);
 }
 /* La vull a la carpeta? (el que hi ha ara, o el que he marcat) */
 function vol(x) {
@@ -147,10 +180,12 @@ function vol(x) {
   return T.canvis.has(k) ? T.canvis.get(k) : esDalt(x);
 }
 const teCanvi = (x) => triaDe(S.dins.nom).canvis.has(clauFoto(x));
+const mirada = (x) => triaDe(S.dins.nom).vistes.has(clauFoto(x));
 function canviaTria(x) {
   const T = triaDe(S.dins.nom), k = clauFoto(x), nou = !vol(x);
   T.hist.push([k, T.canvis.has(k) ? T.canvis.get(k) : null]);
   if (nou === esDalt(x)) T.canvis.delete(k); else T.canvis.set(k, nou);
+  T.vistes.add(k);
   desaTria(S.dins.nom);
 }
 /* Desfa l'ultim canvi; torna la clau de la foto que ha canviat (o null) */
@@ -161,25 +196,49 @@ function desfesTria() {
   desaTria(S.dins.nom);
   return u[0];
 }
+function miraFoto(x, nomesVista = false) {
+  const T = triaDe(S.dins.nom), k = clauFoto(x);
+  if (T.vistes.has(k) && (nomesVista || T.pos === k)) return;
+  T.vistes.add(k);
+  if (!nomesVista) T.pos = k;
+  desaTria(S.dins.nom);
+}
 function resumTria() {
   const D = S.dins, T = triaDe(D.nom);
   const posa = D.totes.filter((x) => !x.a_dalt && T.canvis.get(x.path) === true);
   const treu = D.dalt.filter((x) => T.canvis.get(clauFoto(x)) === false);
   return { posa, treu, n: D.dalt.length - treu.length + posa.length };
 }
+function marcaRafegues(llista) {
+  let g = [];
+  const tanca = () => g.forEach((x, i) => (x.raf = g.length > 1 ? { grup: g, i } : null));
+  llista.forEach((x) => {
+    if (g.length && Math.abs(x.mtime - g[g.length - 1].mtime) > 2) { tanca(); g = []; }
+    g.push(x);
+  });
+  tanca();
+}
+const FILTRES_TRIA = [["totes", "Totes"], ["dins", "A la carpeta"], ["fora", "Fora"], ["sense_mirar", "Sense mirar"], ["canvis", "Amb canvis"]];
+function passaTria(x, f = S.dinsFiltre) {
+  return f === "dins" ? vol(x) : f === "fora" ? !vol(x) : f === "sense_mirar" ? !mirada(x) : f === "canvis" ? teCanvi(x) : true;
+}
 
 VISTES.carpeta = async (nom) => {
   const y = S.dins && S.dins.nom === nom ? vista().scrollTop : 0;
   vista().innerHTML = `<div class="buit-gran"><svg class="diafragma gira"><use href="#i-diafragma"/></svg></div>`;
-  const r = await api().fotos_carpeta(nom);
+  const [r] = await Promise.all([api().fotos_carpeta(nom), carregaTria(nom)]);
   if (S.vista !== "carpeta") return;
   if (!r || r.error) { vista().innerHTML = capEina(h(nom), "") + `<div class="avis-caixa">${h(r ? r.error : "No l'he pogut llegir.")}</div>`; return; }
+  if (!S.dins || S.dins.nom !== nom) S.dinsFiltre = "totes";
   S.dins = r;
+  marcaRafegues(r.totes);
+  marcaRafegues(r.dalt);
   // les marques de fotos que ja no hi son, o que ja estan com volies, fora
   const T = triaDe(nom), ara = new Map();
   r.totes.forEach((x) => ara.set(x.path, !!x.a_dalt));
   r.dalt.forEach((x) => ara.set(clauFoto(x), true));
   for (const [k, v] of [...T.canvis]) if (!ara.has(k) || ara.get(k) === v) T.canvis.delete(k);
+  for (const k of [...T.vistes]) if (!ara.has(k)) T.vistes.delete(k);
   T.hist = T.hist.filter(([k]) => ara.has(k));
   desaTria(nom);
   pintaDins();
@@ -188,39 +247,55 @@ VISTES.carpeta = async (nom) => {
 
 function htmlTria(x, i) {
   const v = vol(x), c = teCanvi(x);
-  return `<div class="foto tria ${v ? "dins" : "fora"} ${c ? "canvi" : ""}" data-i="${i}">
+  return `<div class="foto tria ${v ? "dins" : "fora"} ${c ? "canvi" : ""} ${VERT.has(x.mini) ? "vert" : ""}" data-i="${i}">
     ${x.mini ? `<img loading="lazy" decoding="async" src="${h(x.mini)}" alt="">` : `<div class="sense">${ico("imatge")}</div>`}
     ${x.hora ? `<span class="hora">${h(x.hora)}</span>` : ""}${c ? `<span class="xip-canvi">${v ? "es posarà" : "es traurà"}</span>` : ""}
+    ${x.raf ? `<span class="xip-raf" title="Ràfega: ${x.raf.grup.length} fotos seguides (C al visor per comparar-les)">${ico("albums")}${x.raf.i + 1}/${x.raf.grup.length}</span>` : ""}
     <button class="marc" title="${v ? "Treure-la de la carpeta (X)" : "Posar-la a la carpeta (X)"}">${ico(v ? "check" : "mes")}</button></div>`;
 }
 
 function pintaDins() {
-  const D = S.dins;
+  const D = S.dins, T = triaDe(D.nom);
   if (!D.totes.length) S.dinsPest = "dalt";
-  const pest = S.dinsPest, llista = pest === "dalt" ? D.dalt : D.totes;
+  const pest = S.dinsPest, totes = pest === "dalt" ? D.dalt : D.totes;
+  const llista = totes.filter((x) => passaTria(x));
+  const iPos = T.pos ? llista.findIndex((x) => clauFoto(x) === T.pos) : -1;
+  const nMirades = totes.filter(mirada).length;
+  const boto = !llista.length ? "" : iPos > 0
+    ? `<button class="btn petit prim" id="d-segueix" title="Obre el visor a l'última foto que miraves">${ico("play")}Continuar on ho havies deixat (${num(iPos + 1)} de ${num(llista.length)})</button>`
+    : `<button class="btn petit prim" id="d-segueix">${ico("play")}Mirar-les una per una</button>`;
   vista().innerHTML = `<div class="cap"><div><button class="btn petit fantasma tornar" data-ves='${q(["carpetes"])}'>${ico("esq")}Carpetes</button><h1>${h(D.nom)}</h1>
       <p id="d-resum"></p></div>
     <div class="accions"><span class="mida-mini" title="Mida de les miniatures">${ico("imatge")}<input type="range" id="d-mida" min="100" max="300" value="${S.dinsMida}"></span>
+      <button class="btn" id="d-comparteix" title="Una còpia en petit de les fotos de la carpeta, per enviar-les">${ico("link")}Compartir…</button>
       <button class="btn" data-carpeta='${q(D.path)}'>${ico("carpeta")}Obrir</button></div></div>
     ${D.antiga || D.estat === "sense_logo" ? `<div class="avis-caixa mb fila"><div style="flex:1"><b>Aquesta carpeta té l'estructura d'abans.</b> <span class="suau">Passa-la a la nova perquè la tria funcioni amb el logo.</span></div><button class="btn prim" id="d-estr">${ico("estructura")}Passar-la a la nova</button></div>` : ""}
     <div class="pestanyes">${D.totes.length ? `<button data-p="totes" class="${pest === "totes" ? "on" : ""}">${ico("albums")}Tria · ${h(D.nom_totes)} <em>${num(D.totes.length)}</em></button>` : ""}
       <button data-p="dalt" class="${pest === "dalt" ? "on" : ""}">${ico("imatge")}A la carpeta (amb logo) <em>${num(D.dalt.length)}</em></button></div>
     <p class="suau petit">${pest === "totes"
-      ? `Les <b>il·luminades</b> són les que van a la carpeta amb el logo; les fosques, no. Clica una foto per veure-la en gran i passa amb les fletxes: amb la <b>X</b> (o el cercle) la poses o la treus. Són només marques: no es toca res fins que acceptes la tria.`
+      ? `Les <b>il·luminades</b> són les que van a la carpeta amb el logo; les fosques, no. Al visor: <b>X</b> la poses o la treus, <b>Z</b> (o clic) zoom per mirar l'enfocament, <b>C</b> compara una ràfega. Són només marques: no es toca res fins que acceptes la tria.`
       : `Les que ara són a la carpeta, amb el logo. Amb la <b>X</b> marques les que vols treure; en acceptar la tria van a la paperera i l'original es queda a ${h(D.nom_totes)}.`}</p>
+    ${totes.length ? `<div class="tria-barra"><div class="pastilles">${FILTRES_TRIA.map(([v, t]) => {
+      const n = totes.filter((x) => passaTria(x, v)).length;
+      return v === "totes" || n || S.dinsFiltre === v ? `<button class="pastilla ${S.dinsFiltre === v ? "on" : ""}" data-ft="${v}">${t} <em>${num(n)}</em></button>` : "";
+    }).join("")}</div><span class="espai"></span><span class="apagat petit">${num(nMirades)} de ${num(totes.length)} mirades</span>${boto}</div>` : ""}
     ${llista.length ? `<div class="contactes" id="d-fotos" style="--m:${S.dinsMida}px">${llista.map((x, i) => htmlTria(x, i)).join("")}</div>`
-      : `<div class="targeta buit-gran">${pest === "dalt" ? `Encara no hi ha cap foto a la carpeta. Tria-les a ${h(D.nom_totes)}.` : "No hi ha res."}</div>`}
+      : `<div class="targeta buit-gran">${!totes.length ? (pest === "dalt" ? `Encara no hi ha cap foto a la carpeta. Tria-les a ${h(D.nom_totes)}.` : "No hi ha res.") : "Cap foto amb aquest filtre."}</div>`}
     <div class="barra-accio" id="d-barra" hidden></div>`;
   $$("[data-p]").forEach((b) => (b.onclick = () => { S.dinsPest = b.dataset.p; pintaDins(); }));
+  $$("[data-ft]").forEach((b) => (b.onclick = () => { S.dinsFiltre = b.dataset.ft; pintaDins(); }));
   $("#d-mida").oninput = (e) => { S.dinsMida = +e.target.value; pintaRang(e.target); const g = $("#d-fotos"); if (g) g.style.setProperty("--m", S.dinsMida + "px"); };
   pintaRang($("#d-mida"));
   if ($("#d-estr")) $("#d-estr").onclick = () => obreEstructura([D.nom]);
+  $("#d-comparteix").onclick = () => obreCompartir();
   const M = {
     tipus: "tria", es: vol, canvi: teCanvi, canvia: canviaTria, clau: clauFoto,
-    desfes: desfesTria,
+    desfes: desfesTria, mira: miraFoto,
+    rafega: (x) => (x.raf ? x.raf.grup : null),
     resum: () => { const R = resumTria(); return `${plural(R.n, "foto")} a la carpeta${R.posa.length || R.treu.length ? ` · ${num(R.posa.length + R.treu.length)} canvis per acceptar` : ""}`; },
     enTancar: () => { const y = vista().scrollTop; pintaDins(); vista().scrollTop = y; },
   };
+  if ($("#d-segueix")) $("#d-segueix").onclick = () => obreVisor(llista, Math.max(0, iPos), M);
   const g = $("#d-fotos");
   if (g) g.onclick = (ev) => {
     const el = ev.target.closest(".foto");
@@ -277,7 +352,41 @@ async function aplicaTria() {
     toast(`<b>Tria feta.</b><br><small>${[r.posades.length ? `${plural(r.posades.length, "foto")} a la carpeta amb el logo` : "", r.tretes.length ? `${plural(r.tretes.length, "foto")} fora (${r.on === "per_esborrar" ? "a _per_esborrar" : "a la paperera"})` : ""].filter(Boolean).join(" · ")}${r.errors && r.errors.length ? ` · ${plural(r.errors.length, "error")}` : ""}</small>`, r.errors && r.errors.length ? "avis" : "ok");
     T.hist = [];
   } else if (e && e.estat === "error") toast("<b>Error</b><br>" + h(e.error), "err");
-  S.carp = null;
+  refrescaCarpeta(D.nom);
   // en tornar a llegir la carpeta, les marques que ja s'han fet desapareixen soles
   if (S.vista === "carpeta" && S.dins && S.dins.nom === D.nom) VISTES.carpeta(D.nom);
+}
+
+/* ================================================================== COMPARTIR (exportar en petit) */
+async function obreCompartir() {
+  const D = S.dins, e = (S.ini.config && S.ini.config.exportar) || {};
+  if (!D.dalt.length) { toast("Encara no hi ha cap foto a la carpeta. Fes primer la tria (i accepta-la).", "avis"); return; }
+  const O = { costat: e.costat ?? 2048, zip: !!e.zip, carpeta: e.carpeta || "" };
+  const MIDES_EXP = [[1080, "1080 px"], [1600, "1600 px"], [2048, "2048 px"], [3000, "3000 px"], [0, "Original"]];
+  const NOTA = { 1080: "Instagram, xarxes: lleugeres (~0,2 MB).", 1600: "WhatsApp: es veuen bé al mòbil (~0,35 MB).", 2048: "Bona qualitat per a tot (~0,5 MB per foto).", 3000: "Per veure-les en una pantalla gran (~1,2 MB).", 0: "La mida de la foto amb logo (~8 MB): per imprimir." };
+  const m = modal(`<h2>Compartir «${h(D.nom)}»</h2>
+    <p class="suau">Una còpia en petit de les <b>${plural(D.dalt.length, "foto")}</b> de la carpeta (amb el logo), per enviar-les. La biblioteca no es toca.</p>
+    <div class="segment mt" id="x-mida"></div><div class="apagat petit mt" id="x-nota"></div>
+    <label class="fila mt" style="gap:8px"><input type="checkbox" id="x-zip" ${O.zip ? "checked" : ""}>També en un sol .zip (per correu o WeTransfer)</label>
+    <div class="mt"><div class="petit suau" style="margin-bottom:4px">On:</div><div class="ruta"><input type="text" id="x-carpeta" value="${h(O.carpeta)}" placeholder="Imatges${sep()}Fotos per compartir"><button class="btn" id="x-tria">Tria…</button></div>
+      <div class="apagat petit mt">Es crea una carpeta «${h(D.nom)}» a dins.</div></div>
+    <div class="fila dreta mt2"><button class="btn fantasma" onclick="tancaModal()">Cancel·lar</button><button class="btn prim" id="x-fes">${ico("link")}Fer les còpies</button></div>`);
+  const pintaMida = () => {
+    $("#x-mida", m).innerHTML = MIDES_EXP.map(([v, t]) => `<button data-v="${v}" class="${v === O.costat ? "on" : ""}">${t}</button>`).join("");
+    $("#x-nota", m).textContent = NOTA[O.costat] || "";
+    $$("#x-mida button", m).forEach((b) => (b.onclick = () => { O.costat = +b.dataset.v; pintaMida(); }));
+  };
+  pintaMida();
+  $("#x-tria", m).onclick = async () => { const p = await api().tria_carpeta($("#x-carpeta", m).value); if (p) $("#x-carpeta", m).value = p; };
+  $("#x-fes", m).onclick = async () => {
+    O.zip = $("#x-zip", m).checked; O.carpeta = $("#x-carpeta", m).value.trim();
+    tancaModal();
+    const r = await api().desa_config({ exportar: O });
+    if (r && r.config) S.ini.config = r.config;
+    const f = await feina("exporta", { nom: D.nom, costat: O.costat, zip: O.zip, carpeta: O.carpeta || null, _titol: `Compartir «${D.nom}»` }, { silenci: true });
+    if (f && f.estat === "fet") {
+      const x = f.resultat;
+      toast(`<b>${plural(x.n, "foto")} a punt per compartir</b> (${mida(x.mida)})<br><small>${h(x.zip || x.desti)} · clica per obrir la carpeta</small>`, "ok", () => api().obre_carpeta(x.zip ? x.zip.replace(/[\\/][^\\/]*$/, "") : x.desti));
+    } else if (f && f.estat === "error") toast("<b>Error</b><br>" + h(f.error), "err");
+  };
 }

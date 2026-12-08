@@ -90,8 +90,32 @@ const TIPUS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
   await espera(200);
   await foto("tria-visor-marcada");
   await pg.keyboard.press("Control+z");
+  await pg.keyboard.press("ArrowRight");
+  await pg.keyboard.press("ArrowRight");
+  await espera(300);
+  await pg.mouse.click(700, 300);                 // zoom on es clica
+  await espera(500);
+  await foto("tria-zoom");
+  await pg.keyboard.press("z");
+  await pg.keyboard.press("c");                   // comparar la rafega
+  await espera(500);
+  await foto("tria-rafega");
+  await pg.keyboard.press("2");
+  await espera(200);
+  await foto("tria-rafega-marcada");
+  await pg.keyboard.press("Control+z");
+  await pg.keyboard.press("Escape");
   await pg.keyboard.press("Escape");
   await espera(300);
+  await foto("tria-tornada");
+  await pg.click('[data-ft="sense_mirar"]');
+  await espera(300);
+  await foto("tria-filtre");
+  await pg.click('[data-ft="totes"]');
+  await pg.click("#d-comparteix");
+  await espera(300);
+  await foto("compartir");
+  await pg.evaluate(() => tancaModal());
   await pg.click('[data-p="dalt"]');
   await espera(400);
   await foto("tria-dalt");
@@ -108,7 +132,7 @@ const TIPUS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
   await pg.evaluate(() => mostra("activitat"));
   await espera(800);
   await foto("activitat");
-  for (const s of ["carpetes", "importar", "estructura", "programa"]) {
+  for (const s of ["carpetes", "importar", "estructura", "copia", "programa"]) {
     await pg.evaluate((s) => mostra("config", s), s);
     await espera(500);
     await foto("config-" + s);

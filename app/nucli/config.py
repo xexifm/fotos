@@ -105,6 +105,17 @@ DEFECTE = {
         "qualitat": 95,                     # JPEG
         "solta": "+ XEXIFM",                # on va el resultat de "Posar el logo a una carpeta"
     },
+    "exportar": {                           # copies petites per compartir (WhatsApp, Instagram...)
+        "carpeta": "",                      # buit = Imatges\\Fotos per compartir
+        "costat": 2048,                     # px del costat llarg (0 = mida original)
+        "qualitat": 85,
+        "zip": False,
+    },
+    "copia": {                              # copia de seguretat de la biblioteca a un altre disc
+        "desti": "",                        # p. ex. G:\\FOTOS (copia)
+        "ultima": "",                       # quan es va acabar l'ultima (ISO)
+        "avisa_dies": 30,                   # avisar a Inici si fa mes dies que no se'n fa
+    },
     "ignorades": [],                        # claus "NOM|mida" de fotos que no vols importar
     "actualitzacions": {"en_obrir": True},
 }

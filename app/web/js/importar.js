@@ -309,7 +309,7 @@ async function fesGrups(ks) {
   };
   const e = await feina("importa", { grups, opcions: { raw: I.r.opcions.raw, videos: I.r.opcions.videos }, _titol: titol }, { enParcial: posa, silenci: true });
   if (e && e.resultat) posa(e.resultat);
-  S.carp = null;
+  if (e && e.resultat) await refrescaCarpeta(...(e.resultat.fetes || []).filter((x) => x.accio !== "ignora").map((x) => x.nom));
   if (e && e.estat === "fet") {
     const fetes = (e.resultat.fetes || []);
     const fe = fetes.filter((x) => x.accio !== "sense_classificar");

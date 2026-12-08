@@ -18,12 +18,15 @@
     importar: { tall_hora: 6, dies_buits: 1, raw: true, videos: true },
     marca: { fitxer: B + "\\XEXI-FM-watermark-universal.png", mida: 10, cantonada: "baix_dreta", marge: 0, opacitat: 100, qualitat: 95, solta: "+ XEXIFM" },
     ignorades: [], actualitzacions: { en_obrir: true },
+    exportar: { carpeta: "", costat: 2048, qualitat: 85, zip: false },
+    copia: { desti: window.__SENSE_COPIA ? "" : "G:\\FOTOS (còpia)", ultima: "2026-10-20T20:00:00", avisa_dies: 30 },
   };
+  const copia = { desti: cfg.copia.desti, connectat: true, ultima: cfg.copia.ultima, dies: 49, avisa_dies: 30 };
   const fonts = [{ ruta: "E:\\DCIM", nom: "Targeta E:", connectada: true, auto: true, activa: true }, { ruta: "C:\\Users\\SERGI\\Pictures\\Mòbil", nom: "Mòbil", connectada: false, auto: false, activa: true }];
   const ini = {
     versio: { commit: "3f9c2a1", data: "08/12/2026 21:40", missatge: "Programa nou de fotos", branca: "main", git: true },
     config: cfg, biblioteca: B, biblioteca_hi_es: true, fonts, marca: cfg.marca.fitxer, falta: window.__FALTA || [], windows: true, feina: null,
-    dades: "C:\\Users\\SERGI\\AppData\\Local\\Fotos", remot: false,
+    dades: "C:\\Users\\SERGI\\AppData\\Local\\Fotos", remot: false, copia,
   };
   let n = 0;
   const fitx = (dia, hora, i, tipus = "foto") => ({ path: `E:\\DCIM\\101D3300\\DSC_${String(1300 + i).padStart(4, "0")}.${tipus === "raw" ? "NEF" : tipus === "video" ? "MOV" : "JPG"}`, nom: `DSC_${String(1300 + i).padStart(4, "0")}.${tipus === "raw" ? "NEF" : tipus === "video" ? "MOV" : "JPG"}`, mida: 8000000 + i, tipus, hora, mini: tipus === "foto" ? foto(i) : "" });
@@ -44,7 +47,7 @@
     carpetes: ["2026-09 Franki 34", "2026-09 Catalunya nord", "2026-06 London", "2026-05 Llafranc", "2026-05 Leo", "2026-05 Jordi 60"],
     biblioteca: B, sense_classificar: "Sense classificar", estructura: { totes: "TOTES", sufix: "_xexifm" }, opcions: { raw: true, videos: true },
   };
-  const NOMS = [["2026-09 Franki 34", "nova", 74, 140], ["2026-09 Catalunya nord", "antiga", 68, 556], ["2026-06 London", "antiga", 49, 131], ["2026-05 Llafranc", "antiga", 61, 296], ["2026-05 Leo", "antiga", 12, 20],
+  const NOMS = [["2026-12 Andorra", "nova", 0, 131], ["2026-09 Franki 34", "nova", 74, 140], ["2026-09 Catalunya nord", "antiga", 68, 556], ["2026-06 London", "antiga", 49, 131], ["2026-05 Llafranc", "antiga", 61, 296], ["2026-05 Leo", "antiga", 12, 20],
     ["2026-05 Jordi 60", "antiga", 40, 197], ["2026-03 Dinar Badalona", "antiga", 18, 65], ["2026-02 Calçotada Cim", "antiga", 37, 225], ["2026-01 Costa Rica + NY", "no_tocar", 1843, 0], ["2025-12 Santa Llúcia", "antiga", 22, 0],
     ["2025-09 Scarlex", "antiga", 14, 0], ["2025-08 Escòcia", "antiga", 106, 0], ["2025-07 Taüll", "sense_logo", 30, 0], ["2025-06 Born Ariza", "antiga", 20, 0], ["2025-05 Llafranc", "antiga", 44, 0], ["Sense classificar", "no_tocar", 247, 0]];
   const carp = (x, i) => ({ nom: x[0], estat: x[1], any: +x[0].slice(0, 4) || null, mes: +x[0].slice(5, 7) || null, n_logo: x[1] === "nova" ? x[2] : 0, n_orig: x[1] === "nova" ? 0 : x[2], n_antiga: x[1] === "antiga" ? x[2] : 0, n_totes: x[3], n_raw: x[3], n_video: i === 3 ? 4 : 0, n: x[2] * 2 + x[3] * 2, te_totes: x[3] > 0, altres: i === 8 ? ["Analogiques"] : [], des: x[0].slice(0, 7) + "-05", fins: x[0].slice(0, 7) + "-07", mida: (x[2] + x[3] * 3) * 9e6, portada: foto(i * 3 + 1) });
@@ -53,7 +56,7 @@
   const dins = (nom) => {
     const dalt = [], totes = [];
     for (let i = 0; i < 140; i++) {
-      const x = { path: `${B}\\${nom}\\TOTES\\DSC_${String(i + 1).padStart(4, "0")}.JPG`, nom: `DSC_${String(i + 1).padStart(4, "0")}.JPG`, mida: 1, mtime: 0, base: "", mini: foto(i), gran: i % 5 === 3 ? fotoVertical(i) : foto(i), hora: `05/12 ${String(10 + Math.floor(i / 12)).padStart(2, "0")}:${String((i * 7) % 60).padStart(2, "0")}`, a_dalt: i % 2 === 0, dalt_path: "" };
+      const x = { path: `${B}\\${nom}\\TOTES\\DSC_${String(i + 1).padStart(4, "0")}.JPG`, nom: `DSC_${String(i + 1).padStart(4, "0")}.JPG`, mida: 1, mtime: 1764930000 + i * 40 - (i % 9 > 5 ? (i % 9 - 5) * 39 : 0), base: "", mini: i % 5 === 3 ? fotoVertical(i) : foto(i), gran: i % 5 === 3 ? fotoVertical(i) : foto(i), real: i % 5 === 3 ? fotoVertical(i) : foto(i), hora: `05/12 ${String(10 + Math.floor(i / 12)).padStart(2, "0")}:${String((i * 7) % 60).padStart(2, "0")}`, a_dalt: i % 2 === 0, dalt_path: "" };
       totes.push(x);
       if (x.a_dalt) { x.dalt_path = `${B}\\${nom}\\DSC_${String(i + 1).padStart(4, "0")}_xexifm.jpg`; dalt.push({ ...x, path: x.dalt_path, nom: `DSC_${String(i + 1).padStart(4, "0")}_xexifm.jpg`, logo: true, totes_path: x.path, dalt_path: undefined, a_dalt: undefined }); }
     }
@@ -63,7 +66,8 @@
     analitza: () => anal, carpetes: () => llista, pla_estructura: () => pla,
     importa: (p) => ({ fetes: p.grups.map((g, i) => ({ nom: g.nom, path: B + "\\" + g.nom, copiats: g.fitxers.length, ja_hi_eren: 0, renomenats: [], logo: g.logo ? g.fitxers.filter((x) => /JPG$/i.test(x)).length : 0, logo_ja: 0, errors: [], accio: g.accio, mini: foto(i + 2) })) }),
     estructura: (p) => ({ fetes: p.noms.map((x) => ({ nom: x, pujades: 40, a_totes: 0, duplicats: 40, logo: 1, errors: [], paperera: "paperera" })) }),
-    treu: (p) => ({ fetes: p.paths, on: "paperera", per_esborrar: B + "\\_per_esborrar" }), recupera: (p) => ({ fetes: p.paths, errors: [], noves: p.paths.length }),
+    exporta: (p) => ({ nom: p.nom, desti: "C:\\Users\\SERGI\\Pictures\\Fotos per compartir\\" + p.nom, zip: "", n: 70, mida: 35e6, errors: [], costat: p.costat }),
+    copia: () => ({ desti: cfg.copia.desti, n: 23000, copiats: 131, ja_hi_eren: 22869, versions: 0, nomes_copia: 4, errors: [], mida: 4e9 }),
     tria: (p) => ({ posades: p.posa, tretes: p.treu, noves: p.posa.length, errors: [], on: "paperera", per_esborrar: B + "\\_per_esborrar" }),
     logo_solta: (p) => ({ carpeta: p.carpeta, desti: p.carpeta + "\\+ XEXIFM", fetes: 23, ja: 0, errors: [] }),
   };
@@ -83,7 +87,9 @@
           log: fet ? ["== Fet", "OK"] : [], log_n: fet ? 2 : 0, error: "", resultat: fet ? RESULTATS[f.tipus](f.params) : null, segons: Math.round(t / 1000), report: "", parcial: null };
       },
       cua: async () => [], pausa: async () => true, reprendre: async () => true, elimina: async () => true, buida_cua: async () => 0, feina_actual: async () => null, atura: async () => true,
-      fotos_carpeta: async (nom) => dins(nom), miniatura: async () => "", ignora: async () => 0,
+      fotos_carpeta: async (nom) => dins(nom), carpeta_info: async (nom) => llista.carpetes.find((x) => x.nom === nom) || null,
+      tria_llegeix: async (nom) => JSON.parse(localStorage.getItem("mock-tria:" + nom) || "{}"), tria_desa: async (nom, d) => { localStorage.setItem("mock-tria:" + nom, JSON.stringify(d || {})); return true; },
+      estat_copia: async () => copia, miniatura: async () => "", ignora: async () => 0,
       previsualitza_marca: async (p, c) => ({ src: window.__PREVI || foto(4) }), logo_marca: async () => window.__LOGO || "",
       mostres_marca: async () => [0, 1, 2, 3, 4, 5].map((i) => ({ path: "x" + i, nom: "DSC_" + i, mini: foto(i * 2) })),
       obre: async () => true, mostra: async () => true, obre_carpeta: async () => true,

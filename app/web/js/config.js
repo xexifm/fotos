@@ -13,6 +13,7 @@ VISTES.config = async (anar) => {
     ["carpetes", "carpeta", "Carpetes", !S.ini.biblioteca_hi_es],
     ["importar", "targeta", "Importar", false],
     ["estructura", "estructura", "Estructura", false],
+    ["copia", "refresca", "Còpia de seguretat", false],
     ["programa", "config", "Programa", false],
   ];
   const ALIES = { marca: "estructura", carpeta: "carpetes" };
@@ -65,6 +66,14 @@ VISTES.config = async (anar) => {
         fila("Subcarpeta d'abans", "La de l'estructura antiga (per passar-la a la nova).", text("estructura.antiga", e.antiga)) +
         fila("Logo a una carpeta qualsevol", "On deixa les fotos «Posar el logo a una carpeta…» (dins la mateixa carpeta).", text("marca.solta", c.marca.solta))))}
 
+    ${sec("copia", "Còpia de seguretat", "Totes les fotos són a un sol disc. Si es fa malbé, es perden: millor tenir-ne una còpia a un altre disc.",
+      grup("",
+        fila("On", "Una carpeta d'un altre disc (un USB gran, un disc extern…). Hi copio la biblioteca tal com és.",
+          `<div class="ruta"><input type="text" data-k="copia.desti" value="${h(c.copia.desti || "")}" placeholder="G:${sep()}FOTOS (còpia)"><button class="btn" data-tria="copia.desti">Tria…</button></div>`) +
+        fila("Avisar-me si fa més de", "A Inici et recordo que la facis.", num_("copia.avisa_dies", c.copia.avisa_dies, "dies", 1, 365)) +
+        fila("Estat", estatCopia(S.ini.copia), `<button class="btn prim" id="cp-fes" ${c.copia.desti ? "" : "disabled"}>${ico("refresca")}Fer la còpia ara</button>`)) +
+      `<div class="cf-nota suau petit">Només es copia el que és nou o ha canviat: la primera vegada triga (hores, si la biblioteca és gran) i les altres, minuts. La pots aturar i continuar quan vulguis. A la còpia <b>no s'esborra mai res</b>: si una foto ha canviat, la versió vella es guarda a <span class="mono">_versions_anteriors</span>.</div>`)}
+
     ${sec("programa", "Programa", "",
       grup("",
         fila("Versió", h(S.ini.versio.missatge || ""), `<span><b>${h(S.ini.versio.commit || "-")}</b> <span class="suau">· ${h(S.ini.versio.data || "")}</span></span>`) +
@@ -88,6 +97,7 @@ VISTES.config = async (anar) => {
       const el = $("#cf-estat");
       if (el) { el.classList.add("fet"); el.innerHTML = `${ico("check")}Desat`; setTimeout(() => { el.classList.remove("fet"); el.innerHTML = `${ico("check")}Els canvis es desen sols`; }, 1800); }
       if (x && x.dataset.k === "carpetes.biblioteca") { S.carp = null; S.imp = null; mostra("config", "carpetes"); }
+      if (x && x.dataset.k === "copia.desti") mostra("config", "copia");
     }, x && (x.type === "text" || x.tagName === "TEXTAREA") ? 500 : 150);
   };
   $$("[data-k]").forEach((x) => x.addEventListener("change", () => desaAra(x)));
@@ -120,6 +130,7 @@ VISTES.config = async (anar) => {
         `<div class="info-caixa fila"><b>Hi ha ${r.pendents} canvis nous.</b><span class="espai"></span><button class="btn prim" id="pr-actualitza">Actualitzar ara</button></div>`;
     if ($("#pr-actualitza")) $("#pr-actualitza").onclick = () => actualitza();
   };
+  if ($("#cp-fes")) $("#cp-fes").onclick = () => ferCopia();
   $("#pr-acces").onclick = async () => {
     const r = await api().acces_directe();
     if (r.ok) modal(`<h2>Accés directe creat</h2><p class="suau">N'hi ha un a l'escriptori i un al menú Inici, amb la icona del diafragma.</p>
@@ -128,6 +139,21 @@ VISTES.config = async (anar) => {
     else toast("No s'ha pogut crear: " + h(r.error), "err");
   };
 };
+
+function estatCopia(k) {
+  if (!k || !k.desti) return "Encara no l'has configurada.";
+  const quan = k.dies == null ? "<span style=\"color:var(--avis)\">encara no se n'ha fet cap</span>" : k.dies === 0 ? "l'última, avui" : `l'última, fa ${plural(k.dies, "dia")}`;
+  return `${quan}${k.connectat ? "" : " · <span style=\"color:var(--avis)\">el disc no està connectat</span>"}`;
+}
+async function ferCopia() {
+  const e = await feina("copia", { _titol: "Còpia de seguretat" }, { silenci: true });
+  const r = await api().estat_inicial();
+  S.ini.copia = r.copia; S.ini.config = r.config;
+  if (e && e.estat === "fet") toast(`<b>Còpia de seguretat feta.</b><br><small>${num(e.resultat.copiats)} fitxers copiats ara${e.resultat.errors.length ? ` · ${plural(e.resultat.errors.length, "error")}` : ""}</small>`, e.resultat.errors.length ? "avis" : "ok");
+  else if (e && e.estat === "error") toast("<b>Còpia de seguretat</b><br>" + h(e.error), "err");
+  if (S.vista === "inici") VISTES.inici();
+  if (S.vista === "config") mostra("config", "copia");
+}
 
 async function desaConfig() {
   const canvis = {};

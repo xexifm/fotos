@@ -20,7 +20,9 @@ VISTES.inici = async () => {
       <div class="targeta kpi clicable" id="h-bib"><div class="fila"><span class="etiq">${ico("albums")} Biblioteca</span><span class="espai"></span><span class="apagat petit">${h(S.ini.biblioteca || "")}</span></div>
         <div id="h-bib-cos"><div class="suau mt">Llegint…</div></div></div>
     </div>
+    ${avisCopia()}
     <div id="h-resta"></div>`;
+  if ($("#h-copia")) $("#h-copia").onclick = () => ferCopia();
   $("#h-bib").onclick = (e) => { if (!e.target.closest("button")) mostra("carpetes"); };
   if (con.length) $("#h-targeta").onclick = () => mostra("importar", true);
   if (!S.ini.biblioteca_hi_es) { $("#h-bib-cos").innerHTML = `<div class="suau mt">Tria la carpeta de fotos a Configuració.</div>`; return; }
@@ -50,6 +52,17 @@ VISTES.inici = async () => {
     ${ks.length > 1 ? `<div class="targeta mt"><h2>Fotos triades per any</h2><div class="barres-v">${ks.map((k) => `<div class="col" title="${plural(anys[k].c, "carpeta")}"><small>${num(anys[k].f)}</small><div class="tub" style="height:${(anys[k].f / maxF) * 100}%"></div><b>${k}</b></div>`).join("")}</div></div>` : ""}`;
   $$("[data-obre-c]").forEach((b) => (b.onclick = () => mostra("carpeta", JSON.parse(b.dataset.obreC))));
 };
+
+/* Si no hi ha copia de seguretat, o fa massa dies de l'ultima */
+function avisCopia() {
+  const k = S.ini.copia;
+  if (!k || !S.ini.biblioteca_hi_es) return "";
+  if (!k.desti) return `<div class="info-caixa mt fila"><div style="flex:1"><b>No tens còpia de seguretat de les fotos.</b> <span class="suau">Si el disc es fa malbé, es perden totes.</span></div><button class="btn" data-cfg="copia">Configurar-la</button></div>`;
+  if (k.dies != null && k.dies <= k.avisa_dies) return "";
+  return `<div class="avis-caixa mt fila"><div style="flex:1"><b>${k.dies == null ? "Encara no has fet cap còpia de seguretat." : `Fa ${plural(k.dies, "dia")} de l'última còpia de seguretat.`}</b>
+    <span class="suau">${k.connectat ? h(k.desti) : `Connecta el disc de la còpia (${h(k.desti)}).`}</span></div>
+    <button class="btn prim" id="h-copia" ${k.connectat ? "" : "disabled"}>${ico("refresca")}Fer-la ara</button></div>`;
+}
 
 function posadaAPunt(falta) {
   const pas = (fet, t, sub, boto) => `<div class="pas ${fet ? "fet" : ""}"><span class="check">${fet ? ico("check") : ""}</span><div style="flex:1"><b>${t}</b><div class="suau petit">${sub}</div></div>${fet ? "" : boto}</div>`;

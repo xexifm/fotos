@@ -10,7 +10,7 @@ preguntant l'estat.
 import os
 import threading
 
-from nucli import carpetes, config, importar, marca, miniatures, sistema
+from nucli import carpetes, config, exportar, importar, marca, miniatures, sistema
 from nucli.feines import GESTOR, llista_reports
 
 # tipus de feina -> (titol, funcio, exclusiva)
@@ -20,9 +20,10 @@ FEINES = {
     "carpetes": ("Llegint la biblioteca", carpetes.llista, False),
     "pla_estructura": ("Mirant com passar a l'estructura nova", carpetes.pla, False),
     "estructura": ("Passant a l'estructura nova", carpetes.aplica, True),
-    "treu": ("Traient fotos de la tria", carpetes.treu, True),
-    "recupera": ("Tornant fotos a la tria", carpetes.recupera, True),
     "tria": ("Aplicant la tria", carpetes.aplica_tria, True),
+    "exporta": ("Exportant per compartir", exportar.exporta, True),
+    # nomes llegeix la biblioteca: pot anar mentre importes o tries (pot durar hores)
+    "copia": ("Copia de seguretat", exportar.copia_seguretat, False),
     "logo_solta": ("Posant el logo a una carpeta", carpetes.logo_solta, True),
 }
 
@@ -52,6 +53,7 @@ class Api:
             "feina": GESTOR.actual.estat_dict(10 ** 9) if GESTOR.actual else None,
             "dades": config.carpeta_dades(),
             "remot": sistema.te_remot(),
+            "copia": exportar.estat_copia(c),
         }
 
     def fonts(self):
@@ -134,6 +136,25 @@ class Api:
         except Exception as e:
             return {"error": str(e)}
 
+    def carpeta_info(self, nom):
+        """L'estat d'una sola carpeta (despres d'un canvi, sense tornar a llegir tota la biblioteca)."""
+        try:
+            return carpetes.una(nom)
+        except Exception:
+            return None
+
+    def tria_llegeix(self, nom):
+        return carpetes.llegeix_tria(nom)
+
+    def tria_desa(self, nom, dades):
+        try:
+            return carpetes.desa_tria(nom, dades)
+        except Exception:
+            return False
+
+    def estat_copia(self):
+        return exportar.estat_copia()
+
     def miniatura(self, path, mida="p"):
         return miniatures.url(path, mida)
 
@@ -197,11 +218,13 @@ class Api:
 
     def _avis_fi(self, f):
         """Notificacio de Windows quan acaba una feina llarga i no mires el programa."""
-        if not f.exclusiva or (f.fi or 0) - f.inici < 45 or sistema.finestra_al_davant():
+        if (not f.exclusiva and f.tipus != "copia") or (f.fi or 0) - f.inici < 45 or sistema.finestra_al_davant():
             return
         r = f.resultat or {}
         if f.estat == "error":
             text = f.error[:180]
+        elif f.tipus == "copia" and f.estat == "fet":
+            text = "%d fitxers copiats a %s" % (r.get("copiats", 0), r.get("desti", ""))
         elif f.tipus == "importa":
             fetes = r.get("fetes", [])
             text = "%d carpetes: %s" % (len(fetes), ", ".join(x["nom"] for x in fetes)[:150])

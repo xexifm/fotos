@@ -87,6 +87,32 @@ def a_la_paperera(path):
     shutil.move(path, desti)
 
 
+def a_la_paperera_varies(paths):
+    """Moltes alhora a la paperera de Windows: una sola crida (molt mes rapid que una per una).
+       Torna les que ja no hi son (les que s'han enviat)."""
+    paths = [p for p in paths if os.path.exists(p)]
+    if not paths:
+        return []
+    if not ES_WIN:
+        for p in paths:
+            a_la_paperera(p)
+        return paths
+    import ctypes
+    from ctypes import wintypes
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_wchar_p),
+                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 4, 0x10, 0x40, 0x400
+    llista = "\0".join(os.path.abspath(p) for p in paths) + "\0\0"     # acabada amb doble nul
+    buf = ctypes.create_unicode_buffer(llista, len(llista))
+    op = SHFILEOPSTRUCTW(None, FO_DELETE, ctypes.cast(buf, ctypes.c_wchar_p), None,
+                         FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI, False, None, None)
+    ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    return [p for p in paths if not os.path.exists(p)]
+
+
 def amaga(path):
     """Marca una carpeta com a amagada (Windows)."""
     if ES_WIN and os.path.exists(path):

@@ -201,71 +201,218 @@ function capEina(titol, desc, seccio = "", accions = "") {
 }
 /* Una miniatura. x: {mini, gran, nom, hora, path}. marca: "treu" | "posa" | "" (el boto de la cantonada) */
 function htmlFoto(x, i, { marca = "", marcada = false, cls = "", tipus = "" } = {}) {
-  return `<div class="foto ${marca ? "marcable " + marca : ""} ${marcada ? "marcada" : ""} ${cls}" data-i="${i}">
+  return `<div class="foto ${marca ? "marcable " + marca : ""} ${marcada ? "marcada" : ""} ${VERT.has(x.mini) ? "vert" : ""} ${cls}" data-i="${i}">
     ${x.mini ? `<img loading="lazy" decoding="async" src="${h(x.mini)}" alt="">` : `<div class="sense">${ico(tipus === "video" ? "video" : "imatge")}</div>`}
     ${x.hora ? `<span class="hora">${h(x.hora)}</span>` : ""}${tipus && tipus !== "foto" ? `<span class="xip-tipus">${tipus === "raw" ? "RAW" : tipus === "video" ? "VÍDEO" : ""}</span>` : ""}
     ${marca ? `<button class="marc" title="${marca === "treu" ? "Treure-la (X)" : "Posar-la a la carpeta (X)"}">${ico(marca === "treu" ? "x" : "mes")}</button>` : ""}</div>`;
 }
 function pintaRang(el) { el.style.setProperty("--p", ((el.value - el.min) / (el.max - el.min)) * 100 + "%"); }
 
+/* Les miniatures verticals es veuen senceres (no retallades pel mig): quan una es carrega
+   i resulta que es vertical, se'n recorda (VERT) i la miniatura passa a "contain". */
+const VERT = new Set();
+document.addEventListener("load", (e) => {
+  const im = e.target;
+  if (!im || im.tagName !== "IMG" || !im.parentElement || !im.parentElement.classList.contains("foto")) return;
+  if (im.naturalHeight > im.naturalWidth * 1.05) { VERT.add(im.getAttribute("src")); im.parentElement.classList.add("vert"); }
+}, true);
+
 /* ------------------------------------------------------------------ VISOR
-   Pantalla completa, amb fletxes. Si hi ha 'marca', la tecla X (o Espai) marca/desmarca
-   la foto (per treure-la de la tria o per tornar-la a posar). */
-const V = { llista: [], i: 0, marca: null };
+   Pantalla completa, amb fletxes. Si hi ha 'marca', la tecla X (o Espai) marca/desmarca.
+
+   'marca' de la tria d'una carpeta (tipus "tria"): es, canvi, canvia, clau, desfes, resum,
+   mira (la foto s'ha vist), rafega (les fotos de la mateixa rafega, o null).
+
+   - Primer es veu la miniatura (ja carregada) i, quan arriba, la gran.
+   - ZOOM: clic a la foto (o Z) la mostra a mida real on has clicat; arrossega per moure't,
+     clica per sortir. Passant de foto, el zoom es queda al mateix lloc (per comparar
+     l'enfocament de dues fotos gairebe iguals).
+   - COMPARAR (C): les fotos d'una rafega una al costat de l'altra. */
+const V = { llista: [], i: 0, marca: null, zoom: false, zf: [0.5, 0.5], comp: null };
 function obreVisor(llista, i = 0, marca = null) {
-  V.llista = llista; V.i = i; V.marca = marca;
+  V.llista = llista; V.i = i; V.marca = marca; V.zoom = false; V.comp = null;
   $("#visor").hidden = false;
   pintaVisor();
 }
-function tancaVisor() { $("#visor").hidden = true; $("#visor").classList.remove("vs-fora"); $("#vs-img").removeAttribute("src"); if (V.marca && V.marca.enTancar) V.marca.enTancar(); }
+function tancaVisor() {
+  $("#visor").hidden = true;
+  $("#visor").classList.remove("vs-fora", "comparant", "ampliat");
+  $("#vs-img").removeAttribute("src"); $("#vs-zimg").removeAttribute("src");
+  $("#vs-zoom").hidden = true; $("#vs-comp").hidden = true; $("#vs-comp").innerHTML = "";
+  V.zoom = false; V.comp = null;
+  if (V.marca && V.marca.enTancar) V.marca.enTancar();
+}
+function botoTria(x) {
+  const M = V.marca, on = M.es(x), canvi = M.canvi(x);
+  return `<button class="btn ${on ? "on-posa" : ""}" id="vs-mrc" title="${on ? "Treure-la de la carpeta" : "Posar-la a la carpeta"}">${ico(on ? "check" : "mes")}${on ? "A la carpeta" : "No hi és"}${canvi ? `<small style="opacity:.75;margin-left:4px">${on ? "(es posarà)" : "(es traurà)"}</small>` : ""} <kbd style="margin-left:4px">X</kbd></button>`;
+}
 function pintaVisor() {
+  if (V.comp) return pintaComp();
   const x = V.llista[V.i];
   if (!x) return tancaVisor();
+  const M = V.marca;
   const img = $("#vs-img");
-  $("#vs-carrega").hidden = false;
-  img.onload = () => ($("#vs-carrega").hidden = true);
-  img.onerror = () => ($("#vs-carrega").hidden = true);
-  img.src = x.gran || x.mini || "";
+  // primer la miniatura (es veu al moment), despres la gran
+  const gran = x.gran || x.mini || "";
+  const g = new Image();
+  g.src = gran;
+  if (g.complete && g.naturalWidth) { img.src = gran; $("#vs-carrega").hidden = true; }
+  else {
+    img.onload = () => ($("#vs-carrega").hidden = true);
+    img.onerror = () => ($("#vs-carrega").hidden = true);
+    $("#vs-carrega").hidden = !!x.mini;
+    img.src = x.mini || gran;
+    g.onload = () => { if (V.llista[V.i] === x && !V.comp) { img.src = gran; $("#vs-carrega").hidden = true; } };
+  }
   $("#vs-nom").textContent = x.nom || nomDe(x.path);
   $("#vs-info").textContent = `${V.i + 1} de ${V.llista.length}${x.hora ? " · " + x.hora : ""}`;
   $("#vs-ant").disabled = V.i <= 0;
   $("#vs-seg").disabled = V.i >= V.llista.length - 1;
-  const M = V.marca;
   $("#visor").classList.toggle("vs-fora", !!(M && M.tipus === "tria" && !M.es(x)));
+  const raf = M && M.rafega ? M.rafega(x) : null;
+  const zoomTecla = x.real ? `<span><kbd>Z</kbd> o clic: zoom</span>` : "";
   if (M && M.tipus === "tria") {
-    // la tria d'una carpeta: es (o sera) a la carpeta amb el logo?
-    const on = M.es(x), canvi = M.canvi(x);
-    $("#vs-marca").innerHTML = `<button class="btn ${on ? "on-posa" : ""}" id="vs-mrc" title="${on ? "Treure-la de la carpeta" : "Posar-la a la carpeta"}">${ico(on ? "check" : "mes")}${on ? "A la carpeta" : "No hi és"}${canvi ? `<small style="opacity:.75;margin-left:4px">${on ? "(es posarà)" : "(es traurà)"}</small>` : ""} <kbd style="margin-left:4px">X</kbd></button>`;
+    $("#vs-marca").innerHTML = (raf ? `<button class="btn" id="vs-comp-b" title="Veure les ${raf.length} fotos de la ràfega una al costat de l'altra">${ico("albums")}Comparar la ràfega (${raf.length}) <kbd style="margin-left:4px">C</kbd></button>` : "") + botoTria(x);
     $("#vs-mrc").onclick = () => { M.canvia(x); pintaVisor(); };
-    $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span><span><kbd>X</kbd> posar / treure</span><span><kbd>Ctrl</kbd>+<kbd>Z</kbd> desfer</span><span><kbd>Esc</kbd> tancar</span><span class="apagat">${M.resum()}</span>`;
+    if (raf) $("#vs-comp-b").onclick = obreComp;
+    $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span><span><kbd>X</kbd> posar / treure</span>${zoomTecla}<span><kbd>Ctrl</kbd>+<kbd>Z</kbd> desfer</span><span><kbd>Esc</kbd> tancar</span><span class="apagat">${M.resum()}</span>`;
+    if (M.mira) M.mira(x);
   } else if (M) {
     const on = M.es(x);
     $("#vs-marca").innerHTML = `<button class="btn ${on ? (M.tipus === "treu" ? "on-treu" : "on-posa") : ""}" id="vs-mrc">${ico(M.tipus === "treu" ? "x" : "mes")}${on ? (M.tipus === "treu" ? "Es treurà" : "Es posarà") : M.tipus === "treu" ? "Treure-la" : "Posar-la a la carpeta"} <kbd style="margin-left:4px">X</kbd></button>`;
     $("#vs-mrc").onclick = () => { M.canvia(x); pintaVisor(); };
-    $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span><span><kbd>X</kbd> ${M.tipus === "treu" ? "treure / deixar" : "posar / no"}</span><span><kbd>Esc</kbd> tancar</span>${M.resum ? `<span class="apagat">${M.resum()}</span>` : ""}`;
-  } else { $("#vs-marca").innerHTML = ""; $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span><span><kbd>Esc</kbd> tancar</span>`; }
-  // la seguent, ja carregant-se
-  const seg = V.llista[V.i + 1];
-  if (seg && (seg.gran || seg.mini)) { const pre = new Image(); pre.src = seg.gran || seg.mini; }
+    $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span><span><kbd>X</kbd> ${M.tipus === "treu" ? "treure / deixar" : "posar / no"}</span>${zoomTecla}<span><kbd>Esc</kbd> tancar</span>${M.resum ? `<span class="apagat">${M.resum()}</span>` : ""}`;
+  } else { $("#vs-marca").innerHTML = ""; $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span>${zoomTecla}<span><kbd>Esc</kbd> tancar</span>`; }
+  if (V.zoom) pintaZoom(); else surtZoom();
+  // les del costat, ja carregant-se (les dues seguents i l'anterior)
+  for (const j of [V.i + 1, V.i + 2, V.i - 1]) {
+    const y = V.llista[j];
+    if (y && (y.gran || y.mini)) { const pre = new Image(); pre.src = y.gran || y.mini; }
+  }
 }
+
+/* ---- zoom a mida real */
+const entre01 = (v) => Math.max(0, Math.min(1, v));
+function zoomA(fx, fy) {
+  const x = V.llista[V.i];
+  if (!x || !x.real) return;
+  V.zoom = true; V.zf = [entre01(fx), entre01(fy)];
+  pintaZoom();
+}
+function pintaZoom() {
+  const x = V.llista[V.i], z = $("#vs-zoom"), zi = $("#vs-zimg");
+  if (!x || !x.real) { surtZoom(); return; }
+  $("#visor").classList.add("ampliat");
+  $("#vs-img").hidden = true; z.hidden = false;
+  const posa = () => {
+    $("#vs-carrega").hidden = true;
+    z.scrollLeft = V.zf[0] * zi.naturalWidth - z.clientWidth / 2;
+    z.scrollTop = V.zf[1] * zi.naturalHeight - z.clientHeight / 2;
+  };
+  if (zi.getAttribute("src") === x.real && zi.complete && zi.naturalWidth) { posa(); return; }
+  $("#vs-carrega").hidden = false;
+  zi.onload = posa;
+  zi.onerror = () => { $("#vs-carrega").hidden = true; surtZoom(); };
+  zi.src = x.real;
+}
+function surtZoom() {
+  V.zoom = false;
+  $("#visor").classList.remove("ampliat");
+  $("#vs-zoom").hidden = true;
+  if (!V.comp) $("#vs-img").hidden = false;
+}
+function clicAZoom(ev) {
+  const img = $("#vs-img"), r = img.getBoundingClientRect(), nw = img.naturalWidth, nh = img.naturalHeight;
+  if (!nw || !nh) return;
+  const s = Math.min(r.width / nw, r.height / nh), w = nw * s, hh = nh * s;
+  zoomA((ev.clientX - (r.left + (r.width - w) / 2)) / w, (ev.clientY - (r.top + (r.height - hh) / 2)) / hh);
+}
+function lligaZoom() {
+  const z = $("#vs-zoom"), zi = $("#vs-zimg");
+  let ar = null;
+  $("#vs-img").onclick = clicAZoom;
+  z.onscroll = () => { if (V.zoom && zi.naturalWidth) V.zf = [entre01((z.scrollLeft + z.clientWidth / 2) / zi.naturalWidth), entre01((z.scrollTop + z.clientHeight / 2) / zi.naturalHeight)]; };
+  z.onmousedown = (e) => { if (e.button !== 0) return; e.preventDefault(); ar = { x: e.clientX, y: e.clientY, sl: z.scrollLeft, st: z.scrollTop, mogut: false }; z.classList.add("arrossega"); };
+  window.addEventListener("mousemove", (e) => {
+    if (!ar) return;
+    const dx = e.clientX - ar.x, dy = e.clientY - ar.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) ar.mogut = true;
+    z.scrollLeft = ar.sl - dx; z.scrollTop = ar.st - dy;
+  });
+  window.addEventListener("mouseup", () => {
+    if (!ar) return;
+    const clic = !ar.mogut;
+    ar = null; z.classList.remove("arrossega");
+    if (clic) surtZoom();          // un clic sense arrossegar: fora el zoom
+  });
+}
+
+/* ---- comparar les fotos d'una rafega */
+function obreComp() {
+  const M = V.marca, x = V.llista[V.i], g = M && M.rafega ? M.rafega(x) : null;
+  if (!g) return;
+  surtZoom();
+  V.comp = { grup: g, f: Math.max(0, g.indexOf(x)) };
+  pintaComp();
+}
+function tancaComp() {
+  const C = V.comp;
+  V.comp = null;
+  $("#vs-comp").hidden = true; $("#vs-comp").innerHTML = "";
+  $("#visor").classList.remove("comparant");
+  if (C) { const j = V.llista.indexOf(C.grup[C.f]); if (j >= 0) V.i = j; }
+  $("#vs-img").hidden = false;
+  pintaVisor();
+}
+function pintaComp() {
+  const C = V.comp, M = V.marca, c = $("#vs-comp"), n = C.grup.length;
+  const x = C.grup[C.f];
+  $("#visor").classList.add("comparant");
+  $("#visor").classList.remove("vs-fora");
+  $("#vs-img").hidden = true; $("#vs-carrega").hidden = true; c.hidden = false;
+  c.style.setProperty("--cols", n <= 3 ? n : n <= 4 ? 2 : n <= 6 ? 3 : 4);
+  c.innerHTML = C.grup.map((y, j) => `<div class="vc ${M.es(y) ? "dins" : "fora"} ${j === C.f ? "focus" : ""}" data-j="${j}">
+      <img src="${h(y.gran || y.mini)}" alt=""><span class="vc-n">${j < 9 ? `<kbd>${j + 1}</kbd>` : ""}${h(y.hora || "")}</span>
+      <button class="marc" title="${M.es(y) ? "Treure-la de la carpeta" : "Posar-la a la carpeta"}">${ico(M.es(y) ? "check" : "mes")}</button></div>`).join("");
+  $$(".vc", c).forEach((el) => {
+    const j = +el.dataset.j;
+    el.onclick = (e) => { if (e.target.closest(".marc")) M.canvia(C.grup[j]); C.f = j; pintaComp(); };
+    el.ondblclick = () => { C.f = j; tancaComp(); };
+  });
+  $("#vs-nom").textContent = `Ràfega: ${n} fotos seguides`;
+  $("#vs-info").textContent = `${x.nom || nomDe(x.path)}${x.hora ? " · " + x.hora : ""}`;
+  $("#vs-ant").disabled = C.f <= 0;
+  $("#vs-seg").disabled = C.f >= n - 1;
+  $("#vs-marca").innerHTML = `<button class="btn" id="vs-comp-b">${ico("x")}Deixar de comparar <kbd style="margin-left:4px">C</kbd></button>` + botoTria(x);
+  $("#vs-comp-b").onclick = tancaComp;
+  $("#vs-mrc").onclick = () => { M.canvia(x); pintaComp(); };
+  $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> triar</span><span><kbd>1</kbd>…<kbd>${Math.min(9, n)}</kbd> posar / treure</span><span><kbd>X</kbd> la marcada</span><span>doble clic: veure-la sola</span><span><kbd>C</kbd> o <kbd>Esc</kbd> tornar</span><span class="apagat">${M.resum()}</span>`;
+  C.grup.forEach((y) => M.mira && M.mira(y, true));
+}
+
 function lligaVisor() {
   $("#vs-tanca").onclick = tancaVisor;
-  $("#vs-ant").onclick = () => { if (V.i > 0) { V.i--; pintaVisor(); } };
-  $("#vs-seg").onclick = () => { if (V.i < V.llista.length - 1) { V.i++; pintaVisor(); } };
-  $("#vs-obre").onclick = () => { const x = V.llista[V.i]; if (x && x.path) api().obre(x.path); };
+  $("#vs-ant").onclick = () => { if (V.comp) { if (V.comp.f > 0) { V.comp.f--; pintaComp(); } } else if (V.i > 0) { V.i--; pintaVisor(); } };
+  $("#vs-seg").onclick = () => { if (V.comp) { if (V.comp.f < V.comp.grup.length - 1) { V.comp.f++; pintaComp(); } } else if (V.i < V.llista.length - 1) { V.i++; pintaVisor(); } };
+  $("#vs-obre").onclick = () => { const x = V.comp ? V.comp.grup[V.comp.f] : V.llista[V.i]; if (x && x.path) api().obre(x.path); };
+  lligaZoom();
   document.addEventListener("keydown", (e) => {
     if ($("#visor").hidden) { if (e.key === "Escape" && !$("#modal").hidden && $("#modal").onclick) tancaModal(); return; }
-    if (e.key === "Escape") tancaVisor();
-    else if (e.key === "ArrowLeft") $("#vs-ant").click();
-    else if (e.key === "ArrowRight") $("#vs-seg").click();
-    else if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z") && V.marca && V.marca.desfes) {
-      const k = V.marca.desfes();
-      const j = k ? V.llista.findIndex((x) => V.marca.clau(x) === k) : -1;
-      if (j >= 0) V.i = j;          // torna a la foto que ha canviat
+    const M = V.marca, k = e.key, tecla = (t) => k === t || k === t.toUpperCase();
+    const actual = () => (V.comp ? V.comp.grup[V.comp.f] : V.llista[V.i]);
+    if (k === "Escape") { if (V.comp) tancaComp(); else if (V.zoom) surtZoom(); else tancaVisor(); }
+    else if (k === "ArrowLeft") $("#vs-ant").click();
+    else if (k === "ArrowRight") $("#vs-seg").click();
+    else if ((e.ctrlKey || e.metaKey) && tecla("z") && M && M.desfes) {
+      const cl = M.desfes();
+      if (!V.comp) { const j = cl ? V.llista.findIndex((x) => M.clau(x) === cl) : -1; if (j >= 0) V.i = j; }    // torna a la foto que ha canviat
       pintaVisor();
     }
-    else if ((e.key === "x" || e.key === "X" || e.key === " " || e.key === "Delete") && V.marca && V.marca.tipus === "tria") { V.marca.canvia(V.llista[V.i]); pintaVisor(); }
-    else if ((e.key === "x" || e.key === "X" || e.key === " " || e.key === "Delete") && V.marca) { e.preventDefault(); V.marca.canvia(V.llista[V.i]); if (e.key !== " " && V.i < V.llista.length - 1 && V.marca.es(V.llista[V.i])) V.i++; pintaVisor(); }
+    else if (tecla("z") && !e.ctrlKey && !e.metaKey && !V.comp) { if (V.zoom) surtZoom(); else zoomA(V.zf[0], V.zf[1]); }
+    else if (tecla("c") && !e.ctrlKey && M && M.rafega) { if (V.comp) tancaComp(); else obreComp(); }
+    else if (V.comp && /^[1-9]$/.test(k) && +k <= V.comp.grup.length) { V.comp.f = +k - 1; M.canvia(V.comp.grup[V.comp.f]); pintaComp(); }
+    else if ((tecla("x") || k === " " || k === "Delete") && M && M.tipus === "tria") { M.canvia(actual()); pintaVisor(); }
+    else if ((tecla("x") || k === " " || k === "Delete") && M) { M.canvia(V.llista[V.i]); if (k !== " " && V.i < V.llista.length - 1 && M.es(V.llista[V.i])) V.i++; pintaVisor(); }
     else return;
     e.preventDefault();
   });

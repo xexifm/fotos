@@ -4,7 +4,7 @@ import os
 
 from PIL import Image
 
-from nucli import carpetes, config, fitxers, importar, marca
+from nucli import carpetes, config, exportar, fitxers, importar, marca
 
 
 def test_grups_per_dies():
@@ -153,23 +153,9 @@ def test_estructura_sense_totes(entorn, f):
     assert sorted(n for n in os.listdir(lo) if os.path.isfile(os.path.join(lo, n))) == ["DSC_0264_xexifm.jpg", "DSC_0271_xexifm.jpg"]
 
 
-def test_triar_treure_i_recuperar(entorn, f):
-    r = importar.analitza(f)
-    paths = [x["path"] for x in r["dies"][0]["fitxers"]]
-    importar.importa(f, [{"accio": "nova", "nom": "2026-12 T", "logo": True, "fitxers": paths}])
-    fo = carpetes.fotos("2026-12 T")
-    assert len(fo["dalt"]) == 3 and len(fo["totes"]) == 3 and all(x["a_dalt"] for x in fo["totes"])
-    carpetes.treu(f, "2026-12 T", [fo["dalt"][0]["path"]])
-    fo = carpetes.fotos("2026-12 T")
-    assert len(fo["dalt"]) == 2 and sum(1 for x in fo["totes"] if not x["a_dalt"]) == 1
-    falta = [x["path"] for x in fo["totes"] if not x["a_dalt"]]
-    carpetes.recupera(f, "2026-12 T", falta)
-    assert len(carpetes.fotos("2026-12 T")["dalt"]) == 3
-
-
-def test_treu_no_toca_fora_de_la_carpeta(entorn, f):
+def test_tria_no_toca_fora_de_la_carpeta(entorn, f):
     p = os.path.join(entorn["bib"], "Sense classificar", "IMG_1.JPG")
-    carpetes.treu(f, "2026-09 Catalunya nord", [p])
+    carpetes.aplica_tria(f, "2026-09 Catalunya nord", treu=[p])
     assert os.path.exists(p)
 
 
@@ -258,3 +244,63 @@ def test_tria_sense_logo_no_treu_res(entorn, f):
     with pytest.raises(RuntimeError):
         carpetes.aplica_tria(f, "2026-12 N", posa=[fo["totes"][1]["path"]], treu=[fo["dalt"][0]["path"]])
     assert os.path.exists(fo["dalt"][0]["path"])
+
+
+def _importa_n(f, nom="2026-12 N", logo=False):
+    r = importar.analitza(f)
+    paths = [x["path"] for x in r["dies"][0]["fitxers"]]
+    importar.importa(f, [{"accio": "nova", "nom": nom, "logo": logo, "fitxers": paths}])
+    return nom
+
+
+def test_una_carpeta_igual_que_la_llista(entorn, f):
+    nom = _importa_n(f, logo=True)
+    l = {x["nom"]: x for x in carpetes.llista(f)["carpetes"]}
+    for n in (nom, "2026-09 Catalunya nord"):
+        u = dict(carpetes.una(n)); u.pop("portada"); a = dict(l[n]); a.pop("portada")
+        assert u == a
+    assert carpetes.una("no hi es") is None
+
+
+def test_tria_es_desa(entorn, f):
+    assert carpetes.llegeix_tria("X") == {}
+    carpetes.desa_tria("X", {"canvis": [["a", True]], "vistes": ["a"], "pos": "a", "brossa": 1})
+    assert carpetes.llegeix_tria("X") == {"canvis": [["a", True]], "vistes": ["a"], "pos": "a"}
+    carpetes.desa_tria("X", {"canvis": []})
+    assert carpetes.llegeix_tria("X") == {}
+
+
+def test_exporta(entorn, f, tmp_path):
+    nom = _importa_n(f, logo=True)
+    r = exportar.exporta(f, nom, costat=30, qualitat=80, zip=True, carpeta=str(tmp_path / "exp"))
+    assert r["n"] == 3 and os.path.isfile(r["zip"])
+    assert sorted(os.listdir(r["desti"])) == ["DSC_%04d_xexifm.jpg" % i for i in (8, 9, 10)]
+    from PIL import Image
+    with Image.open(os.path.join(r["desti"], "DSC_0008_xexifm.jpg")) as im:
+        assert max(im.size) == 30
+
+
+def test_copia_de_seguretat(entorn, f, tmp_path):
+    desti = str(tmp_path / "copia" / "FOTOS")
+    os.makedirs(os.path.dirname(desti))
+    r = exportar.copia_seguretat(f, desti)
+    assert r["copiats"] == r["n"] and r["n"] > 10 and not r["errors"]
+    assert not os.path.exists(os.path.join(desti, "XnViewMP"))      # les ignorades no
+    assert exportar.estat_copia()["dies"] == 0
+    # la segona vegada no copia res; un fitxer canviat guarda la versio vella
+    p = os.path.join(entorn["bib"], "Sense classificar", "IMG_1.JPG")
+    with open(p, "ab") as fh:
+        fh.write(b"x")
+    r = exportar.copia_seguretat(f, desti)
+    assert r["copiats"] == 1 and r["versions"] == 1
+    # una foto que s'esborra de la biblioteca es queda a la copia
+    os.remove(p)
+    r = exportar.copia_seguretat(f, desti)
+    assert r["copiats"] == 0 and r["nomes_copia"] == 1
+    assert os.path.isfile(os.path.join(desti, "Sense classificar", "IMG_1.JPG"))
+
+
+def test_copia_no_dins_la_biblioteca(entorn, f):
+    import pytest
+    with pytest.raises(RuntimeError):
+        exportar.copia_seguretat(f, os.path.join(entorn["bib"], "copia"))

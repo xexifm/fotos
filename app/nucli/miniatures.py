@@ -3,8 +3,8 @@
 Miniatures per a la finestra.
 
 Un servidor local (nomes 127.0.0.1, port aleatori) que dona les fotos en petit
-(320 px, es desen a la memoria cau) o en gran (1600 px, per veure-les a
-pantalla completa). Nomes serveix fitxers que el programa ha registrat abans
+(360 px, es desen a la memoria cau), en gran (1800 px, per veure-les a
+pantalla completa) o a mida real (per fer zoom i mirar si estan enfocades). Nomes serveix fitxers que el programa ha registrat abans
 (url()), mai una ruta qualsevol que li demanin.
 """
 import hashlib
@@ -16,13 +16,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import config
 
-MIDES = {"p": 360, "g": 1800}
+MIDES = {"p": 360, "g": 1800, "o": 0}       # o = a mida real (per fer zoom al visor)
 _REG = {}
 _srv = None
 _port = 0
 _bloq = threading.Lock()
 _feina = threading.Semaphore(4)
 _grans = OrderedDict()          # memoria de les ultimes grans
+_reals = OrderedDict()          # i de les ultimes a mida real (pesen molt: poques)
 
 
 _SAL = os.urandom(16)            # cada sessio, adreces diferents: no es poden endevinar a partir de la ruta
@@ -67,14 +68,16 @@ def fes(path, costat, qualitat=82):
     """La foto reduida (girada com toca) en bytes JPEG."""
     from PIL import Image, ImageOps
     with Image.open(path) as im:
-        try:
-            im.draft("RGB", (costat, costat))      # els JPEG es descodifiquen ja petits: molt mes rapid
-        except Exception:
-            pass
+        if costat:
+            try:
+                im.draft("RGB", (costat, costat))      # els JPEG es descodifiquen ja petits: molt mes rapid
+            except Exception:
+                pass
         im = ImageOps.exif_transpose(im)
         if im.mode not in ("RGB", "L"):
             im = im.convert("RGB")
-        im.thumbnail((costat, costat), Image.LANCZOS if costat <= 400 else Image.BICUBIC)
+        if costat:
+            im.thumbnail((costat, costat), Image.LANCZOS if costat <= 400 else Image.BICUBIC)
         b = io.BytesIO()
         im.save(b, "JPEG", quality=qualitat)
         return b.getvalue()
@@ -97,15 +100,18 @@ def miniatura(path, mida="p"):
             except OSError:
                 pass
         return dades
+    cau, maxim = (_reals, 4) if mida == "o" else (_grans, 24)
     k = (path, mida)
-    if k in _grans:
-        _grans.move_to_end(k)
-        return _grans[k]
+    with _bloq:
+        if k in cau:
+            cau.move_to_end(k)
+            return cau[k]
     with _feina:
-        dades = fes(path, costat, 88)
-    _grans[k] = dades
-    while len(_grans) > 24:
-        _grans.popitem(last=False)
+        dades = fes(path, costat, 90 if mida == "o" else 88)
+    with _bloq:
+        cau[k] = dades
+        while len(cau) > maxim:
+            cau.popitem(last=False)
     return dades
 
 

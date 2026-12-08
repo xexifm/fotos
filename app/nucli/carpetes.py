@@ -19,15 +19,16 @@ Passar a la nova (pla() -> l'usuari ho mira -> aplica()):
   - "+ XEXIFM" buida, fora. Les altres subcarpetes (Analogiques...) no es toquen.
 
 TRIAR (des del 8/12/2026): importar nomes copia a TOTES. A la finestra marques
-quines vols a la carpeta (nomes son marques, les pots desfer) i en acceptar-ho
-aplica_tria() posa el logo a les noves i envia a la paperera les que treus
-(l'original sempre es queda a TOTES).
+quines vols a la carpeta (nomes son marques, les pots desfer; es desen a
+tries.json) i en acceptar-ho aplica_tria() posa el logo a les noves i envia a la
+paperera les que treus (l'original sempre es queda a TOTES).
 """
 import datetime as dt
 import filecmp
 import os
 import re
 import shutil
+import threading
 
 from . import config, fitxers, marca, miniatures, sistema
 from .feines import escriu_report
@@ -85,6 +86,19 @@ def descriu(nom, fx, c):
     }
 
 
+def una(nom):
+    """L'estat d'UNA carpeta, llegint nomes aquella (molt mes rapid que llista())."""
+    c = config.carrega()
+    bib = config.biblioteca(c)
+    path = os.path.join(bib, nom)
+    if not os.path.isdir(path):
+        return None
+    fx = fitxers.recorre(path, c["carpetes"].get("ignora") or [])
+    for x in fx:
+        x["rel"] = os.path.join(nom, x["rel"])
+    return descriu(nom, fx, c)
+
+
 def llista(f):
     c = config.carrega()
     f.say("== Llegint la biblioteca")
@@ -100,6 +114,7 @@ def llista(f):
         pass
     carpetes = [descriu(n, idx["carpetes"].get(n, []), c) for n in noms]
     carpetes.sort(key=lambda x: x["nom"].lower(), reverse=True)
+    carpetes.sort(key=lambda x: x["any"] is None)        # les que no son d'un any (Sense classificar...), al final
     n_estat = {}
     for x in carpetes:
         n_estat[x["estat"]] = n_estat.get(x["estat"], 0) + 1
@@ -134,6 +149,27 @@ def a_la_paperera(path, c=None):
         desti = "%s (%d)%s" % (base, i, ext)
     shutil.move(path, desti)
     return "per_esborrar"
+
+
+def a_la_paperera_varies(paths, c=None):
+    """Com a_la_paperera, pero d'un sol cop (a Windows, una sola crida per a totes).
+       Torna (enviades, on, errors[(nom, motiu)])."""
+    c = c or config.carrega()
+    paths = [p for p in paths if os.path.isfile(p)]
+    if not paths:
+        return [], "", []
+    if sistema.ES_WIN and config.tipus_unitat(paths[0]) == 3:
+        fetes = sistema.a_la_paperera_varies(paths)
+        errs = [(os.path.basename(p), "no s'ha pogut enviar a la paperera") for p in paths if p not in fetes]
+        return fetes, "paperera", errs
+    fetes, on, errs = [], "", []
+    for p in paths:
+        try:
+            on = a_la_paperera(p, c)
+            fetes.append(p)
+        except Exception as e:
+            errs.append((os.path.basename(p), str(e)))
+    return fetes, on, errs
 
 
 def _mou(o, d):
@@ -319,7 +355,7 @@ def fotos(nom):
     for x in dalt:
         x["logo"] = fitxers.es_amb_logo(x["nom"], sufix)
         x["base"] = os.path.splitext(x["nom"])[0][:-sl] if (x["logo"] and sl) else os.path.splitext(x["nom"])[0]
-        x["mini"], x["gran"] = miniatures.url(x["path"], "p"), miniatures.url(x["path"], "g")
+        x["mini"], x["gran"], x["real"] = miniatures.url(x["path"], "p"), miniatures.url(x["path"], "g"), miniatures.url(x["path"], "o")
         x["hora"] = dt.datetime.fromtimestamp(x["mtime"]).strftime("%d/%m %H:%M")
         if x["logo"] or x["base"].lower() not in per_base:
             per_base[x["base"].lower()] = x
@@ -331,7 +367,7 @@ def fotos(nom):
         x["a_dalt"] = bool(d)
         x["dalt_path"] = d["path"] if d else ""          # la de dalt (amb logo) que li correspon
         de_totes.setdefault(b.lower(), x["path"])
-        x["mini"], x["gran"] = miniatures.url(x["path"], "p"), miniatures.url(x["path"], "g")
+        x["mini"], x["gran"], x["real"] = miniatures.url(x["path"], "p"), miniatures.url(x["path"], "g"), miniatures.url(x["path"], "o")
         x["hora"] = dt.datetime.fromtimestamp(x["mtime"]).strftime("%d/%m %H:%M")
     for x in dalt:
         x["totes_path"] = de_totes.get(x["base"].lower(), "")   # l'original a TOTES
@@ -339,38 +375,6 @@ def fotos(nom):
                       for x in dalt + baix], c)
     return {"nom": nom, "path": path, "dalt": dalt, "totes": baix, "nom_totes": totes, "estat": l["estat"],
             "antiga": os.path.isdir(os.path.join(path, antiga))}
-
-
-def treu(f, nom, paths):
-    """Les fotos amb logo que no vols: a la paperera (l'original es queda a TOTES)."""
-    c = config.carrega()
-    bib = config.biblioteca(c)
-    dins = os.path.normcase(os.path.join(bib, nom)) + os.sep
-    fetes, on = [], ""
-    for i, p in enumerate(paths):
-        f.comprova()
-        f.progres(i, len(paths), "Traient fotos")
-        if not os.path.normcase(p).startswith(dins) or os.path.dirname(os.path.normcase(p)) != os.path.normcase(os.path.join(bib, nom)):
-            f.say("   !! %s no es de la carpeta: no la toco" % p)
-            continue
-        if not os.path.isfile(p):
-            continue
-        on = a_la_paperera(p, c)
-        fetes.append(p)
-    f.say("OK %d fotos fora (%s)" % (len(fetes), "a la paperera" if on == "paperera" else "a _per_esborrar"))
-    return {"fetes": fetes, "on": on, "per_esborrar": os.path.join(bib, "_per_esborrar")}
-
-
-def recupera(f, nom, paths):
-    """Fotos de TOTES que tornen a dalt, amb el logo."""
-    c = config.carrega()
-    bib = config.biblioteca(c)
-    totes, sufix, _a = _noms(c)
-    path = os.path.join(bib, nom)
-    parelles = [(p, os.path.join(path, marca.nom_amb_logo(os.path.basename(p), sufix))) for p in paths
-                if os.path.dirname(os.path.normcase(p)) == os.path.normcase(os.path.join(path, totes))]
-    fe, ja, errs = marca.en_lot(f, parelles, marca.opcions(c), "Posant el logo")
-    return {"fetes": [d for _o, d in parelles if os.path.exists(d)], "errors": errs, "noves": fe}
 
 
 def aplica_tria(f, nom, posa=None, treu=None):
@@ -393,20 +397,17 @@ def aplica_tria(f, nom, posa=None, treu=None):
     fora, on, errs = [], "", []
     if treu:
         f.say("== Traient %d fotos de la carpeta" % len(treu))
-    for i, p in enumerate(treu):
+        f.progres(text="Traient fotos")
+        bones = []
+        for p in treu:
+            if os.path.dirname(os.path.normcase(os.path.abspath(p))) != dalt_n:
+                f.say("   !! %s no es de la carpeta: no la toco" % p)
+            else:
+                bones.append(p)
         f.comprova()
-        f.progres(i, len(treu), "Traient fotos")
-        if os.path.dirname(os.path.normcase(os.path.abspath(p))) != dalt_n:
-            f.say("   !! %s no es de la carpeta: no la toco" % p)
-            continue
-        if not os.path.isfile(p):
-            continue
-        try:
-            on = a_la_paperera(p, c)
-            fora.append(p)
-        except Exception as e:           # una que no es pot treure no atura la resta
-            errs.append((os.path.basename(p), str(e)))
-            f.say("   !! %s: %s" % (os.path.basename(p), e))
+        fora, on, errs = a_la_paperera_varies(bones, c)    # una que no es pot treure no atura la resta
+        for n, e in errs:
+            f.say("   !! %s: %s" % (n, e))
     parelles, noves = [], 0
     if posa:
         f.say("== Posant %d fotos a la carpeta, amb el logo" % len(posa))
@@ -424,6 +425,33 @@ def aplica_tria(f, nom, posa=None, treu=None):
                   [("Errors", "", ["%s: %s" % e for e in errs] or None)])
     return {"posades": posades, "tretes": fora, "noves": noves, "errors": errs, "on": on,
             "per_esborrar": os.path.join(bib, "_per_esborrar")}
+
+
+# ---------------------------------------------------------------------------
+#  Les marques de la tria (el que encara no s'ha acceptat), les fotos que ja has
+#  mirat i on eres. Es desen a <dades>\\tries.json: sobreviuen a tancar el programa.
+# ---------------------------------------------------------------------------
+_bloq_tries = threading.Lock()
+
+
+def llegeix_tria(nom):
+    with _bloq_tries:
+        t = config.llegeix_json(config.ruta_dades("tries.json"), {}) or {}
+    return t.get(nom) or {}
+
+
+def desa_tria(nom, dades):
+    """dades: {canvis: [[clau, bool]], vistes: [clau], pos: clau}. Buit = s'esborra."""
+    with _bloq_tries:
+        p = config.ruta_dades("tries.json")
+        t = config.llegeix_json(p, {}) or {}
+        d = {k: v for k, v in (dades or {}).items() if k in ("canvis", "vistes", "pos") and v}
+        if d:
+            t[nom] = d
+        else:
+            t.pop(nom, None)
+        config.escriu_json(p, t)
+    return True
 
 
 def logo_solta(f, carpeta, desti=None):

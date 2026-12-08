@@ -1,0 +1,288 @@
+# -*- coding: utf-8 -*-
+"""
+EXPORTAR i COPIA DE SEGURETAT.
+
+exporta(): les fotos triades d'una carpeta (les de dalt, amb el logo) en petit,
+    per compartir-les (WhatsApp, Instagram, un correu...). Van a
+    <carpeta d'exportar>\\<nom de la carpeta>\\ (per defecte Imatges\\Fotos per
+    compartir) i, si es vol, tambe en un .zip. La biblioteca no es toca.
+
+copia_seguretat(): copia la biblioteca a un altre disc. Nomes copia el que es
+    nou o ha canviat (nom + mida + data), aixi que la primera vegada triga i les
+    altres no. A la copia MAI s'esborra res: si un fitxer ha canviat, la versio
+    vella de la copia es guarda a <desti>\\_versions_anteriors\\. Es pot aturar i
+    continuar quan vulguis (el que ja hi es, no es torna a copiar).
+"""
+import datetime as dt
+import os
+import shutil
+import threading
+import time
+import zipfile
+
+from . import config, fitxers
+from .feines import escriu_report
+
+
+# ---------------------------------------------------------------------------
+#  Exportar per compartir
+# ---------------------------------------------------------------------------
+def carpeta_exportar(c=None):
+    c = c or config.carrega()
+    d = (c["exportar"].get("carpeta") or "").strip()
+    if d:
+        return d
+    base = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+    imatges = os.path.join(base, "Pictures")
+    return os.path.join(imatges if os.path.isdir(imatges) else base, "Fotos per compartir")
+
+
+def redueix(origen, desti, costat, qualitat):
+    """Una copia en petit (girada com toca, amb l'EXIF i la mateixa data)."""
+    from PIL import Image, ImageOps
+    with Image.open(origen) as im:
+        if costat:
+            try:
+                im.draft("RGB", (costat, costat))
+            except Exception:
+                pass
+        exif = im.getexif()
+        icc = im.info.get("icc_profile")
+        g = ImageOps.exif_transpose(im)
+        if g.mode != "RGB":
+            g = g.convert("RGB")
+        if costat:
+            g.thumbnail((costat, costat), Image.LANCZOS)
+    exif[0x0112] = 1
+    for t in (0x0201, 0x0202):
+        exif.pop(t, None)
+    kw = {"quality": int(qualitat), "exif": exif.tobytes()}
+    if icc:
+        kw["icc_profile"] = icc
+    tmp = desti + ".part"
+    try:
+        g.save(tmp, "JPEG", **kw)
+        os.replace(tmp, desti)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    st = os.stat(origen)
+    os.utime(desti, (st.st_atime, st.st_mtime))
+
+
+def exporta(f, nom, costat=None, qualitat=None, zip=None, carpeta=None):
+    from concurrent.futures import ThreadPoolExecutor
+    c = config.carrega()
+    e = c["exportar"]
+    costat = int(e.get("costat", 2048) if costat is None else costat)
+    qualitat = int(e.get("qualitat", 85) if qualitat is None else qualitat)
+    fer_zip = bool(e.get("zip") if zip is None else zip)
+    bib = config.biblioteca(c)
+    path = os.path.join(bib, nom)
+    sufix = c["estructura"].get("sufix") or ""
+    if not os.path.isdir(path):
+        raise RuntimeError("No trobo la carpeta %s" % nom)
+    fotos = sorted([x.path for x in os.scandir(path) if x.is_file() and os.path.splitext(x.name)[1].lower() in config.EXT_LOGO],
+                   key=lambda p: (os.path.getmtime(p), p.lower()))
+    amb_logo = [p for p in fotos if fitxers.es_amb_logo(os.path.basename(p), sufix)]
+    fotos = amb_logo or fotos
+    if not fotos:
+        raise RuntimeError("A %s no hi ha cap foto triada (les de dalt). Fes primer la tria." % nom)
+    base = carpeta or carpeta_exportar(c)
+    desti = os.path.join(base, nom)
+    os.makedirs(desti, exist_ok=True)
+    f.say("== %d fotos de %s -> %s (%s, qualitat %d)" % (len(fotos), nom, desti,
+                                                       ("%d px" % costat) if costat else "mida original", qualitat))
+    fetes, errs = [], []
+    n = 0
+    with ThreadPoolExecutor(max_workers=max(1, min(4, os.cpu_count() or 2))) as ex:
+        futurs = {}
+        pendents = list(fotos)
+        while pendents or futurs:
+            while pendents and len(futurs) < 8:
+                p = pendents.pop(0)
+                d = os.path.join(desti, os.path.splitext(os.path.basename(p))[0] + ".jpg")
+                futurs[ex.submit(redueix, p, d, costat, qualitat)] = (p, d)
+            fet = next(iter(futurs))
+            p, d = futurs.pop(fet)
+            n += 1
+            try:
+                fet.result()
+                fetes.append(d)
+            except Exception as err:
+                errs.append((os.path.basename(p), str(err)))
+                f.say("   !! %s: %s" % (os.path.basename(p), err))
+            f.progres(n, len(fotos), "Exportant %d de %d" % (n, len(fotos)))
+            if f.aturant:
+                for x in futurs:
+                    x.cancel()
+                pendents = []
+                f.comprova()
+    zp = ""
+    if fer_zip and fetes:
+        zp = desti + ".zip"
+        f.progres(text="Fent el zip")
+        with zipfile.ZipFile(zp + ".part", "w", zipfile.ZIP_STORED) as z:      # els JPEG no es comprimeixen mes
+            for d in fetes:
+                z.write(d, os.path.join(nom, os.path.basename(d)))
+        os.replace(zp + ".part", zp)
+    mida = sum(os.path.getsize(d) for d in fetes if os.path.exists(d))
+    f.say("OK %d fotos (%.1f MB)%s" % (len(fetes), mida / 1e6, (" i %s" % zp) if zp else ""))
+    return {"nom": nom, "desti": desti, "zip": zp, "n": len(fetes), "mida": mida, "errors": errs,
+            "costat": costat}
+
+
+# ---------------------------------------------------------------------------
+#  Copia de seguretat
+# ---------------------------------------------------------------------------
+VERSIONS = "_versions_anteriors"
+_una_copia = threading.Lock()          # la copia no es exclusiva (va en paral.lel): pero nomes una alhora
+
+
+def _dins(a, b):
+    """a es b o es dins de b?"""
+    a = os.path.normcase(os.path.abspath(a)).rstrip("\\/")
+    b = os.path.normcase(os.path.abspath(b)).rstrip("\\/")
+    return a == b or a.startswith(b + os.sep)
+
+
+def estat_copia(c=None):
+    c = c or config.carrega()
+    k = c["copia"]
+    d = (k.get("desti") or "").strip()
+    u = k.get("ultima") or ""
+    dies = None
+    if u:
+        try:
+            dies = (dt.datetime.now() - dt.datetime.fromisoformat(u)).days
+        except ValueError:
+            pass
+    return {"desti": d, "connectat": bool(d) and os.path.isdir(os.path.dirname(d.rstrip("\\/")) or d),
+            "ultima": u, "dies": dies, "avisa_dies": int(k.get("avisa_dies") or 30),
+            "n": k.get("n"), "mida": k.get("mida")}
+
+
+def _recorre_tot(arrel, ignora):
+    """Tots els fitxers (no nomes fotos) menys els de les carpetes ignorades."""
+    out = []
+    pila = [arrel]
+    while pila:
+        d = pila.pop()
+        try:
+            entrades = list(os.scandir(d))
+        except OSError:
+            continue
+        for e in entrades:
+            try:
+                if e.is_dir(follow_symlinks=False):
+                    if not e.name.startswith(("$", ".")) and e.name != "System Volume Information" \
+                            and not config.coincideix(e.name, ignora):
+                        pila.append(e.path)
+                    continue
+                if e.name.endswith(".part") or e.name.lower() in ("thumbs.db", "desktop.ini"):
+                    continue
+                st = e.stat()
+                out.append((os.path.relpath(e.path, arrel), st.st_size, st.st_mtime))
+            except OSError:
+                continue
+    out.sort()
+    return out
+
+
+def copia_seguretat(f, desti=None):
+    if not _una_copia.acquire(blocking=False):
+        raise RuntimeError("Ja hi ha una copia de seguretat en marxa.")
+    try:
+        return _copia(f, desti)
+    finally:
+        _una_copia.release()
+
+
+def _copia(f, desti=None):
+    c = config.carrega()
+    bib = config.biblioteca(c)
+    desti = (desti or c["copia"].get("desti") or "").strip()
+    if not bib or not os.path.isdir(bib):
+        raise RuntimeError("No trobo la carpeta de fotos (%s)." % (bib or "sense triar"))
+    if not desti:
+        raise RuntimeError("Tria on vols la copia de seguretat (Configuracio > Copia de seguretat).")
+    if _dins(desti, bib) or _dins(bib, desti):
+        raise RuntimeError("La copia ha de ser fora de la biblioteca (i a un altre disc, si pot ser).")
+    pare = os.path.dirname(desti.rstrip("\\/")) or desti
+    if not os.path.isdir(pare):
+        raise RuntimeError("No trobo %s. Es connectat el disc de la copia?" % pare)
+    ignora = list(c["carpetes"].get("ignora") or []) + [VERSIONS]
+    f.say("== Mirant que hi ha a %s" % bib)
+    f.progres(text="Mirant la biblioteca")
+    tots = _recorre_tot(bib, ignora)
+    f.say("   %d fitxers (%.1f GB)" % (len(tots), sum(x[1] for x in tots) / 1e9))
+    f.comprova()
+    feina = []
+    for rel, mida, mtime in tots:
+        d = os.path.join(desti, rel)
+        try:
+            st = os.stat(d)
+            if st.st_size == mida and abs(st.st_mtime - mtime) < 2.5:      # FAT/exFAT: 2 s de precisio
+                continue
+            feina.append((rel, mida, "canviat"))
+        except OSError:
+            feina.append((rel, mida, "nou"))
+    cal = sum(x[1] for x in feina)
+    f.say("   %d per copiar (%.1f GB), %d ja hi eren" % (len(feina), cal / 1e9, len(tots) - len(feina)))
+    if feina:
+        os.makedirs(desti, exist_ok=True)
+        lliure = shutil.disk_usage(desti).free
+        if lliure < cal + 200 * 1024 * 1024:
+            raise RuntimeError("Al disc de la copia hi ha %.1f GB lliures i en calen %.1f." % (lliure / 1e9, cal / 1e9))
+    fet = 0
+    t0 = time.time()
+    copiats, versions, errs = 0, 0, []
+    for rel, mida, com in feina:
+        f.comprova()
+        o = os.path.join(bib, rel)
+        d = os.path.join(desti, rel)
+        seg = time.time() - t0
+        vel = fet / seg if seg > 2 else 0
+        resta = ((cal - fet) / vel) if vel else 0
+        f.progres(fet, cal, "Copiant %s%s" % (rel, ("  (falten %d min)" % (resta // 60 + 1)) if resta else ""))
+        try:
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+            if com == "canviat" and os.path.exists(d):
+                v = os.path.join(desti, VERSIONS, dt.date.today().isoformat(), rel)
+                os.makedirs(os.path.dirname(v), exist_ok=True)
+                os.replace(d, v)
+                versions += 1
+            tmp = d + ".part"
+            shutil.copyfile(o, tmp)
+            shutil.copystat(o, tmp)
+            if os.path.getsize(tmp) != os.path.getsize(o):
+                os.remove(tmp)
+                raise OSError("la copia no ha quedat sencera")
+            os.replace(tmp, d)
+            copiats += 1
+        except Exception as e:
+            errs.append((rel, str(e)))
+            f.say("   !! %s: %s" % (rel, e))
+        fet += mida
+    # el que hi ha a la copia i ja no a la biblioteca (no s'esborra: nomes es diu)
+    a_la_copia = {x[0].lower() for x in _recorre_tot(desti, ignora)} if os.path.isdir(desti) else set()
+    nomes_copia = len(a_la_copia - {x[0].lower() for x in tots})
+    c = config.carrega()
+    c["copia"]["desti"] = desti
+    if not errs:
+        c["copia"]["ultima"] = dt.datetime.now().replace(microsecond=0).isoformat()
+    c["copia"]["n"] = len(tots)
+    c["copia"]["mida"] = sum(x[1] for x in tots)
+    config.desa(c)
+    seg = int(time.time() - t0)
+    f.say("OK %d copiats, %d versions anteriors guardades, %d errors" % (copiats, versions, len(errs)))
+    escriu_report(f, "Copia de seguretat", [
+        ("Desti", desti), ("Fitxers a la biblioteca", len(tots)), ("Copiats ara", copiats),
+        ("Versions anteriors", versions), ("Nomes a la copia", nomes_copia), ("Errors", len(errs)),
+        ("Temps", "%d:%02d" % (seg // 60, seg % 60))],
+        [("Errors", "", ["%s: %s" % e for e in errs] or None)])
+    return {"desti": desti, "n": len(tots), "copiats": copiats, "ja_hi_eren": len(tots) - len(feina),
+            "versions": versions, "nomes_copia": nomes_copia, "errors": errs, "mida": cal}

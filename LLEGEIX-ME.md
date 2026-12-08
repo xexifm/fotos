@@ -17,12 +17,12 @@ amb el logo XEXI FM. Substitueix els antics `Marca aigua.bat` i `Organitza FOTOS
 ## Com queden les carpetes
 
 ```
-F:\FOTOS\2026-12 Andorra\                 les fotos AMB el logo  ->  aquí fas la tria
+F:\FOTOS\2026-12 Andorra\                 les fotos triades, AMB el logo
 F:\FOTOS\2026-12 Andorra\TOTES\           totes les fotos SENSE logo, i els RAW i els vídeos
 ```
 
-Quan entres a la carpeta del viatge ja hi tens les fotos amb el logo. Les que no vols,
-les treus (des del programa o a mà): l'original sempre es queda a `TOTES`.
+En importar, tot va a `TOTES`. La tria la fas al programa i, quan l'acceptes, les
+triades es posen a la carpeta amb el logo. L'original sempre es queda a `TOTES`.
 
 ## El dia a dia
 
@@ -36,13 +36,29 @@ les treus (des del programa o a mà): l'original sempre es queda a `TOTES`.
    - **Veure les fotos**: les veus totes; amb la **X** en deixes fora alguna (i el seu RAW).
    - També pots enviar-les a **Sense classificar** o dir que **no les importi** (no te
      les tornarà a proposar).
-   - **Crear la carpeta** (o **Fer-les totes**): copia a `TOTES` i hi posa el logo.
+   - **Crear la carpeta** (o **Fer-les totes**): copia a `TOTES`, sense logo.
      De la targeta no s'esborra res.
-3. **Fer la tria.** A *Carpetes* obres el viatge: clica una foto per veure-la en gran,
-   passa amb les fletxes i prem **X** a les que no vols. **Treure-les** les envia a la
-   paperera. Si te'n penedeixes, a la pestanya `TOTES` les tornes a posar (amb el logo).
+3. **Fer la tria.** A *Carpetes* (filtre **Per triar**) obres el viatge. A la pestanya
+   `TOTES`, les il·luminades són les que van a la carpeta i les fosques les que no.
+   **Mirar-les una per una** (o **Continuar on ho havies deixat**) obre el visor:
+   - **X** (o Espai): la poses o la treus. **Ctrl+Z**: desfer.
+   - **Z** o clic a la foto: zoom a mida real, per mirar si està enfocada (arrossega per
+     moure't). Passant de foto, el zoom es queda al mateix lloc.
+   - **C**: si la foto és d'una ràfega (fotos fetes amb menys de 2 s), les veus totes una
+     al costat de l'altra; amb **1, 2, 3…** tries quines.
+   - Filtres: només les de la carpeta, les de fora, les que encara no has mirat o les canviades.
+   Tot són marques (es guarden encara que tanquis el programa): fins que no prems
+   **Acceptar la tria** no es toca res. Llavors es posa el logo a les noves i les que
+   treus van a la paperera. Te'n penedeixes? Les tornes a marcar.
+4. **Compartir** (dins la carpeta): una còpia en petit de les triades (2048 px per
+   defecte, o en un .zip) a `Imatges\Fotos per compartir`, per enviar-les.
 
-Quan totes les fotos de la targeta tenen còpia, t'ho diu: ja la pots formatar a la càmera.
+## Còpia de seguretat
+
+Configuració › **Còpia de seguretat**: tria una carpeta d'un altre disc i **Fer la còpia
+ara**. Només copia el que és nou o ha canviat, i a la còpia no s'esborra mai res (si un
+fitxer ha canviat, la versió vella va a `_versions_anteriors`). A Inici t'avisa si fa més
+de 30 dies de l'última.
 
 ## Les carpetes d'abans
 
