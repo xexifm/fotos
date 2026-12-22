@@ -215,6 +215,7 @@ def _copia(f, desti=None):
     if not os.path.isdir(pare):
         raise RuntimeError("No trobo %s. Es connectat el disc de la copia?" % pare)
     ignora = list(c["carpetes"].get("ignora") or []) + [VERSIONS]
+    aplica_renoms(desti, f)
     f.say("== Mirant que hi ha a %s" % bib)
     f.progres(text="Mirant la biblioteca")
     tots = _recorre_tot(bib, ignora)
@@ -286,3 +287,51 @@ def _copia(f, desti=None):
         [("Errors", "", ["%s: %s" % e for e in errs] or None)])
     return {"desti": desti, "n": len(tots), "copiats": copiats, "ja_hi_eren": len(tots) - len(feina),
             "versions": versions, "nomes_copia": nomes_copia, "errors": errs, "mida": cal}
+
+
+# ---------------------------------------------------------------------------
+#  Carpetes reanomenades a la biblioteca: es reanomenen igual a la copia (si no,
+#  la copia, que mai esborra, les tindria dues vegades). Si el disc no hi es, es
+#  queden apuntades (config copia.renoms) per a la propera copia.
+# ---------------------------------------------------------------------------
+def apunta_renoms(parells):
+    c = config.carrega()
+    pend = [list(x) for x in (c["copia"].get("renoms") or [])]
+    pend.extend([list(x) for x in parells])
+    c["copia"]["renoms"] = pend
+    config.desa(c)
+    desti = (c["copia"].get("desti") or "").strip()
+    if desti and os.path.isdir(desti):
+        try:
+            aplica_renoms(desti)
+        except Exception:
+            pass
+
+
+def aplica_renoms(desti, f=None):
+    c = config.carrega()
+    pend = [list(x) for x in (c["copia"].get("renoms") or [])]
+    if not pend or not desti or not os.path.isdir(desti):
+        return 0
+    queden, fets = [], 0
+    for de, a in pend:
+        vell, nou = os.path.join(desti, de), os.path.join(desti, a)
+        if not os.path.isdir(vell):
+            continue                       # no hi era (o ja s'havia fet)
+        if os.path.exists(nou):
+            if f:
+                f.say("   !! a la copia ja hi ha %s: no reanomeno %s" % (a, de))
+            continue
+        try:
+            os.rename(vell, nou)
+            fets += 1
+            if f:
+                f.say("   a la copia: %s -> %s" % (de, a))
+        except OSError as e:
+            queden.append([de, a])
+            if f:
+                f.say("   !! a la copia no puc reanomenar %s: %s" % (de, e))
+    c = config.carrega()
+    c["copia"]["renoms"] = queden
+    config.desa(c)
+    return fets

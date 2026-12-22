@@ -327,3 +327,47 @@ def test_zoom_dona_el_jpeg_tal_qual(entorn):
     p = next(os.path.join(dp, n) for dp, _d, fn in os.walk(entorn["card"]) for n in fn if n.endswith(".JPG"))
     with open(p, "rb") as fh:
         assert miniatures.miniatura(p, "o") == fh.read()
+
+
+def test_posa_el_dia_al_nom(entorn, f, tmp_path):
+    bib = entorn["bib"]
+    vell, nou = "2026-09 Catalunya nord", "2026-09-11 Catalunya nord"
+    # copia de seguretat feta abans de reanomenar
+    desti = str(tmp_path / "copia" / "FOTOS")
+    os.makedirs(os.path.dirname(desti))
+    exportar.copia_seguretat(f, desti)
+    # unes marques de la tria (van per ruta)
+    k = os.path.join(bib, vell, "TOTES", "DSC_0002.JPG")
+    carpetes.desa_tria(vell, {"canvis": [[k, True]], "vistes": [k], "pos": k})
+    P = carpetes.pla_noms(f)
+    x = [x for x in P["carpetes"] if x["nom"] == vell][0]
+    assert x["nou"] == nou and x["abans"] == 0              # Analogiques (escanejos) no compta
+    assert all(y["nom"] != "Sense classificar" for y in P["carpetes"])
+    r = carpetes.reanomena(f, [[vell, nou]])
+    assert r["fetes"] == [[vell, nou]] and not r["errors"]
+    assert os.path.isdir(os.path.join(bib, nou)) and not os.path.exists(os.path.join(bib, vell))
+    # les marques segueixen la carpeta
+    k2 = os.path.join(bib, nou, "TOTES", "DSC_0002.JPG")
+    assert carpetes.llegeix_tria(nou) == {"canvis": [[k2, True]], "vistes": [k2], "pos": k2}
+    assert carpetes.llegeix_tria(vell) == {}
+    # i la copia de seguretat tambe es reanomena (no queda repetida)
+    assert os.path.isdir(os.path.join(desti, nou)) and not os.path.exists(os.path.join(desti, vell))
+    assert not config.carrega()["copia"]["renoms"]
+    r = exportar.copia_seguretat(f, desti)
+    assert r["copiats"] == 0
+    # ja no es proposa; i una que ja existeix no es trepitja
+    assert all(y["nom"] != nou for y in carpetes.pla_noms(f)["carpetes"])
+    assert carpetes.reanomena(f, [["Sense classificar", nou]])["errors"]
+
+
+def test_reanomena_amb_la_copia_desconnectada(entorn, f, tmp_path):
+    desti = str(tmp_path / "copia" / "FOTOS")
+    os.makedirs(os.path.dirname(desti))
+    exportar.copia_seguretat(f, desti)
+    os.rename(desti, desti + "_fora")                       # el disc no hi es
+    carpetes.reanomena(f, [["2026-09 Catalunya nord", "2026-09-11 Catalunya nord"]])
+    assert config.carrega()["copia"]["renoms"] == [["2026-09 Catalunya nord", "2026-09-11 Catalunya nord"]]
+    os.rename(desti + "_fora", desti)                       # el torna a connectar
+    r = exportar.copia_seguretat(f, desti)
+    assert r["copiats"] == 0 and os.path.isdir(os.path.join(desti, "2026-09-11 Catalunya nord"))
+    assert not config.carrega()["copia"]["renoms"]

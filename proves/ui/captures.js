@@ -77,6 +77,10 @@ const TIPUS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
   await espera(1600);
   await foto("estructura");
   await pg.evaluate(() => tancaModal());
+  await pg.click("#c-noms");
+  await espera(2500);
+  await foto("noms");
+  await pg.evaluate(() => tancaModal());
   await pg.evaluate(() => mostra("carpeta", "2026-09 Franki 34"));
   await espera(800);
   await pg.evaluate(() => { localStorage.clear(); S.tries = {}; });

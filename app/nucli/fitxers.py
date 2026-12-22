@@ -101,6 +101,17 @@ def desa_cau():
             pass
 
 
+def mou_cau(vell, nou):
+    """Una carpeta reanomenada: les dates que ja se saben, a les rutes noves."""
+    vell = vell.rstrip("\\/") + os.sep
+    nou = nou.rstrip("\\/") + os.sep
+    with _bloq:
+        c = _cau()
+        for k in [k for k in c if k.startswith(vell)]:
+            c[nou + k[len(vell):]] = c.pop(k)
+    desa_cau()
+
+
 def data_exif(path):
     """La data en que es va fer la foto (text 'AAAA-MM-DD HH:MM:SS') o ''."""
     try:

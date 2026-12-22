@@ -59,6 +59,14 @@ triades es posen a la carpeta amb el logo. L'original sempre es queda a `TOTES`.
 4. **Compartir** (dins la carpeta): una còpia en petit de les triades (2048 px per
    defecte, o en un .zip) a `Imatges\Fotos per compartir`, per enviar-les.
 
+## El dia al nom de les carpetes
+
+Les carpetes noves ja porten el primer dia (`2026-12-05 Andorra`). Les d'abans
+(`2026-09 Catalunya nord`) les pots canviar a *Carpetes* › **Posar-hi el dia**: et diu com
+quedaria cadascuna (el dia de la primera foto d'aquell mes), pots canviar el nom o desmarcar-ne
+alguna, i en acceptar només canvia el nom de la carpeta. A la còpia de seguretat es fa el
+mateix (si el disc no hi és, a la propera còpia), perquè no hi quedin repetides.
+
 ## Còpia de seguretat
 
 Configuració › **Còpia de seguretat**: tria una carpeta d'un altre disc i **Fer la còpia

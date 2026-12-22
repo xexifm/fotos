@@ -22,7 +22,11 @@ NODE_PATH=$(npm root -g) node proves/ui/captures.js /tmp/cap   # captures de cad
 <biblioteca>\AAAA-MM Lloc\TOTES\    totes SENSE logo + RAW (NEF) + videos
 ```
 Carpetes noves: `AAAA-MM-DD Lloc` (primer dia; 22/12/2026, n'hi ha moltes el mateix mes). Les antigues
-`AAAA-MM` no es reanomenen. La llista s'ordena per `ordre` (`carpetes.descriu`: dia del nom, o la primera
+`AAAA-MM` es poden reanomenar (Carpetes > "Posar-hi el dia": `carpetes.pla_noms` -> l'usuari ho mira ->
+`reanomena`): dia = primera foto del mes del nom (data EXIF, dia que acaba a les 6h; sense `Analogiques`).
+Es mouen les marques de `tries.json` (claus = rutes), la cau de dates, i a la copia de seguretat es
+reanomena igual (ara o, si el disc no hi es, a la propera copia: `config copia.renoms`); si no, la copia,
+que mai esborra, les tindria dues vegades. No es fa amb una copia en marxa. La llista s'ordena per `ordre` (`carpetes.descriu`: dia del nom, o la primera
 foto si es d'aquell mes), no pel nom.
 
 **Importar per sessions:** `importar.js` treballa amb `I.F` (tots els fitxers en ordre) i talls = index a `F`

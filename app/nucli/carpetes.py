@@ -129,6 +129,115 @@ def llista(f):
 
 
 # ---------------------------------------------------------------------------
+#  El dia al nom: "2026-09 Catalunya nord" -> "2026-09-11 Catalunya nord" (el primer
+#  dia de les fotos), perque al Windows quedin ordenades encara que n'hi hagi moltes
+#  el mateix mes. Primer el pla (pla_noms), l'usuari el mira, i despres reanomena().
+# ---------------------------------------------------------------------------
+_RE_SENSE_DIA = re.compile(r"^(\d{4})-(\d{2})(?!-\d)(\b.*)$")
+
+
+def pla_noms(f):
+    c = config.carrega()
+    bib = config.biblioteca(c)
+    tall = int(c["importar"].get("tall_hora", 6) or 0)
+    sc = c["carpetes"].get("sense_classificar")
+    no_tocar = c["carpetes"].get("no_tocar") or []
+    totes, _sufix, antiga = _noms(c)
+    idx = fitxers.index_biblioteca(c, f)
+    noms = sorted([n for n in idx["carpetes"] if n and _RE_SENSE_DIA.match(n) and n != sc and not config.coincideix(n, no_tocar)],
+                  reverse=True)
+    existents = {n.lower() for n in idx["carpetes"]}
+    try:
+        existents |= {e.name.lower() for e in os.scandir(bib) if e.is_dir()}
+    except OSError:
+        pass
+    out, sense = [], []
+    for i, nom in enumerate(noms):
+        f.comprova()
+        f.progres(i, len(noms), nom)
+        # nomes les de la carpeta, TOTES i la d'abans (no Analogiques i altres: els escanejos tenen una altra data)
+        fx = [dict(x) for x in idx["carpetes"][nom] if x["tipus"] in ("foto", "imatge", "raw", "video")
+              and (len(x["rel"].split(os.sep)) == 2 or x["rel"].split(os.sep)[1] in (totes, antiga))]
+        fitxers.posa_dates(fx)
+        m = _RE_SENSE_DIA.match(nom)
+        mes = "%s-%s" % (m.group(1), m.group(2))
+        dies = sorted({fitxers.dia_de(x["data"], tall).isoformat() for x in fx})
+        del_mes = [d for d in dies if d.startswith(mes)]
+        if not del_mes:
+            sense.append({"nom": nom, "motiu": "cap foto d'aquest mes" if dies else "no hi ha fotos"})
+            continue
+        nou = del_mes[0] + m.group(3)
+        abans = sum(1 for x in fx if fitxers.dia_de(x["data"], tall).isoformat() < del_mes[0])
+        x = {"nom": nom, "nou": nou, "dies": [del_mes[0], dies[-1]], "abans": abans,
+             "portada": miniatures.url(next((y["path"] for y in idx["carpetes"][nom] if _es_foto(y)), ""))}
+        if nou.lower() in existents:
+            x["conflicte"] = "ja hi ha una carpeta amb aquest nom"
+        out.append(x)
+    fitxers.desa_cau()
+    f.say("OK %d carpetes a les que es pot posar el dia%s" % (len(out), (", %d sense" % len(sense)) if sense else ""))
+    return {"carpetes": out, "sense": sense}
+
+
+def reanomena(f, canvis):
+    """canvis: [[nom, nou], ...]. Reanomena les carpetes (i les marques de la tria,
+       les dates que ja se saben i, ara o a la propera copia, la copia de seguretat)."""
+    from . import exportar
+    c = config.carrega()
+    bib = config.biblioteca(c)
+    if not exportar._una_copia.acquire(blocking=False):
+        raise RuntimeError("Hi ha una copia de seguretat en marxa: espera que acabi per reanomenar carpetes.")
+    fets, errors = [], []
+    f.parcial = {"fetes": fets, "errors": errors}
+    try:
+        for i, (nom, nou) in enumerate(canvis):
+            f.comprova()
+            f.progres(i, len(canvis), nom)
+            nou = (nou or "").strip()
+            vell_p, nou_p = os.path.join(bib, nom), os.path.join(bib, nou)
+            if not nou or re.search(r'[<>:"/\\|?*]', nou) or nou.endswith((".", " ")):
+                errors.append([nom, "nom no valid"]); continue
+            if not os.path.isdir(vell_p):
+                errors.append([nom, "no la trobo"]); continue
+            if os.path.exists(nou_p):
+                errors.append([nom, "ja hi ha una carpeta %s" % nou]); continue
+            try:
+                os.rename(vell_p, nou_p)
+            except OSError as e:
+                errors.append([nom, "%s (potser la tens oberta en una finestra?)" % e])
+                f.say("   !! %s: %s" % (nom, e))
+                continue
+            f.say("   %s -> %s" % (nom, nou))
+            fets.append([nom, nou])
+            fitxers.mou_cau(vell_p, nou_p)
+            _mou_tria(nom, nou, vell_p, nou_p)
+    finally:
+        exportar._una_copia.release()
+    if fets:
+        exportar.apunta_renoms(fets)
+    f.say("")
+    f.say("OK %d carpetes reanomenades%s" % (len(fets), (", %d no" % len(errors)) if errors else ""))
+    return {"fetes": fets, "errors": errors}
+
+
+def _mou_tria(nom, nou, vell_p, nou_p):
+    """Les marques de la tria van per carpeta i per ruta: a la carpeta nova."""
+    pre_v, pre_n = vell_p.rstrip("\\/") + os.sep, nou_p.rstrip("\\/") + os.sep
+    mou = lambda k: pre_n + k[len(pre_v):] if isinstance(k, str) and k.startswith(pre_v) else k
+    with _bloq_tries:
+        p = config.ruta_dades("tries.json")
+        t = config.llegeix_json(p, {}) or {}
+        if nom not in t:
+            return
+        d = t.pop(nom)
+        d["canvis"] = [[mou(k), v] for k, v in d.get("canvis") or []]
+        d["vistes"] = [mou(k) for k in d.get("vistes") or []]
+        if d.get("pos"):
+            d["pos"] = mou(d["pos"])
+        t[nou] = d
+        config.escriu_json(p, t)
+
+
+# ---------------------------------------------------------------------------
 #  Paperera: la de Windows si el disc en te; si no (targetes, alguns USB), una
 #  carpeta _per_esborrar a la biblioteca, que esborres tu quan vulguis.
 # ---------------------------------------------------------------------------

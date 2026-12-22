@@ -116,6 +116,7 @@ DEFECTE = {
         "desti": "",                        # p. ex. G:\\FOTOS (copia)
         "ultima": "",                       # quan es va acabar l'ultima (ISO)
         "avisa_dies": 30,                   # avisar a Inici si fa mes dies que no se'n fa
+        "renoms": [],                       # carpetes reanomenades a la biblioteca que falta reanomenar a la copia
     },
     "ignorades": [],                        # claus "NOM|mida" de fotos que no vols importar
     "actualitzacions": {"en_obrir": True},

@@ -65,6 +65,13 @@
   };
   const RESULTATS = {
     analitza: () => anal, carpetes: () => llista, pla_estructura: () => pla,
+    pla_noms: () => ({
+      carpetes: NOMS.filter((x) => x[1] !== "no_tocar" && /^\d{4}-\d{2} /.test(x[0])).slice(0, 7).map((x, i) => ({
+        nom: x[0], nou: x[0].slice(0, 7) + "-" + String(3 + i * 3).padStart(2, "0") + x[0].slice(7), dies: [x[0].slice(0, 7) + "-" + String(3 + i * 3).padStart(2, "0"), x[0].slice(0, 7) + "-" + String(5 + i * 3).padStart(2, "0")],
+        abans: i === 2 ? 1 : 0, portada: foto(i * 3 + 2), ...(i === 4 ? { conflicte: "ja hi ha una carpeta amb aquest nom" } : {}) })),
+      sense: [{ nom: "2025-12 Santa Llúcia", motiu: "cap foto d'aquest mes" }],
+    }),
+    reanomena: (p) => ({ fetes: p.canvis, errors: [] }),
     importa: (p) => ({ fetes: p.grups.map((g, i) => ({ nom: g.nom, path: B + "\\" + g.nom, copiats: g.fitxers.length, ja_hi_eren: 0, renomenats: [], logo: g.logo ? g.fitxers.filter((x) => /JPG$/i.test(x)).length : 0, logo_ja: 0, errors: [], accio: g.accio, mini: foto(i + 2) })) }),
     estructura: (p) => ({ fetes: p.noms.map((x) => ({ nom: x, pujades: 40, a_totes: 0, duplicats: 40, logo: 1, errors: [], paperera: "paperera" })) }),
     exporta: (p) => ({ nom: p.nom, desti: "C:\\Users\\SERGI\\Pictures\\Fotos per compartir\\" + p.nom, zip: "", n: 70, mida: 35e6, errors: [], costat: p.costat }),

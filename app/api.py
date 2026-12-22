@@ -20,6 +20,8 @@ FEINES = {
     "carpetes": ("Llegint la biblioteca", carpetes.llista, False),
     "pla_estructura": ("Mirant com passar a l'estructura nova", carpetes.pla, False),
     "estructura": ("Passant a l'estructura nova", carpetes.aplica, True),
+    "pla_noms": ("Mirant el primer dia de cada carpeta", carpetes.pla_noms, False),
+    "reanomena": ("Posant el dia al nom de les carpetes", carpetes.reanomena, True),
     "tria": ("Aplicant la tria", carpetes.aplica_tria, True),
     "exporta": ("Exportant per compartir", exportar.exporta, True),
     # nomes llegeix la biblioteca: pot anar mentre importes o tries (pot durar hores)

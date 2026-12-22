@@ -40,6 +40,7 @@ function pintaCarpetes() {
   const passa = (x) => (S.carpFiltre === "totes" || x.estat === S.carpFiltre || (S.carpFiltre === "per_triar" && perTriar(x))) && (!txt || x.nom.toLowerCase().includes(txt));
   const llista = L.carpetes.filter(passa);
   const antigues = (est.antiga || 0) + (est.sense_logo || 0);
+  const senseDia = L.carpetes.filter(senseDiaAlNom).length;
   let any = null;
   const albums = llista.map((x) => {
     const a = x.any || "Altres";
@@ -56,6 +57,9 @@ function pintaCarpetes() {
     ${antigues ? `<div class="avis-caixa mb fila"><div style="flex:1"><b>${plural(antigues, "carpeta")} amb l'estructura d'abans.</b>
         <span class="suau">A la nova, quan entres a la carpeta ja hi tens les fotos amb el logo, i a TOTES totes les altres.</span></div>
         <button class="btn prim" id="c-estructura">${ico("estructura")}Veure com quedaria</button></div>` : ""}
+    ${senseDia && !localStorage.getItem("noms-amaga") ? `<div class="targeta mb fila" style="padding:12px 16px"><div style="flex:1"><b>${plural(senseDia, "carpeta")} sense el dia al nom.</b>
+        <span class="suau">Amb el primer dia (<code>2026-09-11 Catalunya nord</code>) queden ben ordenades al Windows encara que n'hi hagi moltes el mateix mes.</span></div>
+        <button class="btn fantasma petit" id="c-noms-no">Ara no</button><button class="btn" id="c-noms">${ico("calendari")}Posar-hi el dia</button></div>` : ""}
     <div class="fila mb"><div class="pastilles">${[["totes", "Totes", L.carpetes.length], ["per_triar", "Per triar", L.carpetes.filter(perTriar).length], ["nova", "Estructura nova", est.nova], ["antiga", "Estructura d'abans", est.antiga], ["sense_logo", "Sense logo", est.sense_logo], ["no_tocar", "No es toquen", est.no_tocar]]
       .filter(([v, , n]) => v === "totes" || n).map(([v, t, n]) => `<button class="pastilla ${S.carpFiltre === v ? "on" : ""}" data-filtre="${v}">${t} <em>${num(n || 0)}</em></button>`).join("")}</div>
       <span class="espai"></span><span class="apagat petit">${h(L.biblioteca)} · ${num(L.n_fitxers)} fitxers</span>
@@ -64,7 +68,65 @@ function pintaCarpetes() {
   $$("[data-filtre]", c).forEach((b) => (b.onclick = () => { S.carpFiltre = b.dataset.filtre; pintaCarpetes(); }));
   $$("[data-obre-c]", c).forEach((b) => (b.onclick = () => mostra("carpeta", JSON.parse(b.dataset.obreC))));
   if ($("#c-estructura")) $("#c-estructura").onclick = () => obreEstructura();
+  if ($("#c-noms")) $("#c-noms").onclick = () => obreNoms();
+  if ($("#c-noms-no")) $("#c-noms-no").onclick = () => { localStorage.setItem("noms-amaga", "1"); pintaCarpetes(); };
 }
+// "2026-09 Catalunya nord": te mes pero no dia (les que no es toquen, a part)
+const senseDiaAlNom = (x) => x.any && /^\d{4}-\d{2}(?!-\d)\b/.test(x.nom) && x.estat !== "no_tocar";
+
+/* ================================================================== EL DIA AL NOM
+   Les carpetes d'abans (2026-09 Catalunya nord) passen a portar el primer dia de les fotos
+   (2026-09-11 Catalunya nord). Primer es mira i es veu com quedaria; es pot canviar el nom. */
+async function obreNoms() {
+  const tit = "Posar el dia al nom de les carpetes";
+  const m = modal(`<h2>${tit}</h2><div class="buit-gran"><svg class="diafragma gira"><use href="#i-diafragma"/></svg>Mirant el primer dia de cada carpeta…<div class="apagat petit mt">El primer cop llegeix la data de cada foto i triga una mica.</div></div>`, { ample: true });
+  const e = await feina("pla_noms", {});
+  if (!teResultat(e)) { tancaModal(); return; }
+  const P = e.resultat;
+  if (!P.carpetes.length) { m.innerHTML = `<h2>${tit}</h2><p class="suau">No hi ha cap carpeta per canviar.</p><div class="fila dreta"><button class="btn" onclick="tancaModal()">Tancar</button></div>`; return; }
+  const nou = {}, sel = new Set();
+  P.carpetes.forEach((x) => { nou[x.nom] = x.nou; if (!x.conflicte) sel.add(x.nom); });
+  const err = (x) => {
+    const n = (nou[x.nom] || "").trim();
+    if (!n) return "Posa-li un nom.";
+    if (/[<>:"/\\|?*]/.test(n)) return "Caràcters no vàlids.";
+    if (/[. ]$/.test(n)) return "No pot acabar amb un punt.";
+    if (n === x.nom) return "És el mateix nom.";
+    if (S.carp.carpetes.some((y) => y.nom.toLowerCase() === n.toLowerCase() && y.nom !== x.nom)) return "Ja n'hi ha una amb aquest nom.";
+    if (P.carpetes.some((y) => y !== x && sel.has(y.nom) && (nou[y.nom] || "").trim().toLowerCase() === n.toLowerCase())) return "Dues amb el mateix nom.";
+    return "";
+  };
+  const valides = () => P.carpetes.filter((x) => sel.has(x.nom) && !err(x));
+  const pinta = () => {
+    m.innerHTML = `<div class="fila mb"><h2 style="margin:0">${tit}</h2><span class="espai"></span><button class="ico" onclick="tancaModal()">${ico("x")}</button></div>
+      <p class="suau petit">Només canvia el nom de la carpeta (les fotos no es toquen), i es fa el mateix a la còpia de seguretat perquè no hi quedin repetides. El dia és el de la primera foto d'aquell mes; si no t'agrada, canvia'l. Tanca abans les finestres del Windows que tinguin obertes aquestes carpetes.</p>
+      <div class="fila"><b>${plural(valides().length, "carpeta")} triades</b><span class="espai"></span><button class="btn fantasma petit" id="n-totes">Totes</button><button class="btn fantasma petit" id="n-cap">Cap</button></div>
+      ${P.carpetes.map((x) => `<div class="pla-fila"><input type="checkbox" data-n='${q(x.nom)}' ${sel.has(x.nom) ? "checked" : ""}>
+        ${x.portada ? `<img src="${h(x.portada)}" alt="">` : `<span class="buida"></span>`}
+        <div><div class="fila" style="gap:10px"><span class="suau" style="min-width:190px">${h(x.nom)}</span>${ico("fletxa")}<input type="text" data-nou='${q(x.nom)}' value="${h(nou[x.nom])}" spellcheck="false" style="flex:1;max-width:380px"></div>
+          <div class="ops"><span class="etiqueta">${x.dies[0] !== x.dies[1] ? `fotos del ${h(dataCurta(x.dies[0]))} al ${h(dataCurta(x.dies[1]))}` : `fotos del ${h(dataCurta(x.dies[0]))}`}</span>
+          ${x.abans ? `<span class="etiqueta ambar" title="Fotos d'un mes anterior al del nom: no compten per al dia">${plural(x.abans, "foto")} d'un mes anterior</span>` : ""}
+          ${x.conflicte ? `<span class="etiqueta err">${h(x.conflicte)}</span>` : err(x) && sel.has(x.nom) ? `<span class="etiqueta err">${h(err(x))}</span>` : ""}</div></div></div>`).join("")}
+      ${P.sense.length ? `<p class="apagat petit mt">No es canvien: ${P.sense.map((x) => `${h(x.nom)} (${h(x.motiu)})`).join(", ")}.</p>` : ""}
+      <div class="fila dreta mt2"><button class="btn fantasma" onclick="tancaModal()">Ara no</button><button class="btn prim" id="n-fes" ${valides().length ? "" : "disabled"}>${ico("check")}Canviar el nom a ${plural(valides().length, "carpeta")}</button></div>`;
+    $$("[data-n]", m).forEach((x) => (x.onchange = () => { const k = JSON.parse(x.dataset.n); x.checked ? sel.add(k) : sel.delete(k); pinta(); }));
+    $$("[data-nou]", m).forEach((x) => (x.onchange = () => { nou[JSON.parse(x.dataset.nou)] = x.value; pinta(); }));
+    $("#n-totes", m).onclick = () => { P.carpetes.forEach((x) => sel.add(x.nom)); pinta(); };
+    $("#n-cap", m).onclick = () => { sel.clear(); pinta(); };
+    $("#n-fes", m).onclick = async () => {
+      const canvis = valides().map((x) => [x.nom, nou[x.nom].trim()]);
+      tancaModal();
+      const e2 = await feina("reanomena", { canvis, _titol: canvis.length === 1 ? `Nom nou: ${canvis[0][1]}` : `Posant el dia a ${canvis.length} carpetes` }, { silenci: true });
+      S.tries = {};
+      await VISTES.carpetes(true);
+      const r = (e2 && e2.resultat) || {}, errs = r.errors || [];
+      if (e2 && e2.estat === "fet") toast(`<b>${plural((r.fetes || []).length, "carpeta")} amb el dia al nom.</b>${errs.length ? `<br><small>${plural(errs.length, "carpeta")} no: ${h(errs.map((x) => x[0] + " (" + x[1] + ")").join(", "))}</small>` : ""}`, errs.length ? "avis" : "ok");
+      else if (e2 && e2.estat === "error") toast("<b>Error</b><br>" + h(e2.error), "err");
+    };
+  };
+  pinta();
+}
+
 
 /* Despres d'un canvi a unes carpetes concretes: nomes es tornen a llegir aquestes
    (llegir tota la biblioteca al disc F: pot trigar uns quants segons). */

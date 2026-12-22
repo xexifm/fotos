@@ -71,7 +71,7 @@ function pregunta(titol, text, botons) {
 const confirma = (titol, text, ok = "D'acord") => pregunta(titol, text, [{ text: "Cancel·lar", valor: false, cls: "fantasma" }, { text: ok, valor: true, cls: "prim" }]);
 
 /* ------------------------------------------------------------------ feines */
-const LLEUGERES = ["analitza", "carpetes", "pla_estructura"];
+const LLEUGERES = ["analitza", "carpetes", "pla_estructura", "pla_noms"];
 const teResultat = (e) => !!(e && e.resultat && ["fet", "aturada", "error"].includes(e.estat));
 
 /* Engega una feina i en segueix l'estat. 'enParcial(acumulat, e)' es crida cada cop
