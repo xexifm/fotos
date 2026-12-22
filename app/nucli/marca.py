@@ -7,6 +7,8 @@ Fa el mateix que el "Marca aigua.bat" (i, abans, el XnView):
   - la marca fa el 10% del costat llarg, a baix a la dreta, sense marge, opaca;
   - JPEG de qualitat 95, amb l'EXIF de la foto (sense la miniatura vella) i la
     mateixa data de modificacio que l'original.
+  - (nou, 22/12/2026) si el gris del logo es perd amb la foto en aquell raco, es fa
+    una mica mes fosc o mes clar ('contrast'; 0 = sempre igual, com el .bat).
 Tot es pot canviar a la pantalla Marca d'aigua.
 """
 import base64
@@ -74,8 +76,44 @@ def posa(im, m):
     cant = m.get("cantonada") or "baix_dreta"
     x = mx if "esquerra" in cant else W - tw - mx
     y = my if "dalt" in cant else H - th - my
+    lg = contrasta(lg, im.crop((x, y, x + tw, y + th)), float(m.get("contrast", 0) or 0))
     im.paste(lg, (x, y), lg)
     return im
+
+
+def to_de(lg, fons):
+    """(to del logo, to del fons sota les lletres), de 0 a 255."""
+    from PIL import ImageStat
+    lletres = lg.getchannel("A").point(lambda a: 255 if a > 200 else 0)
+    if not lletres.getbbox():
+        return None, None
+    t = ImageStat.Stat(lg.convert("L"), lletres).mean[0]
+    f = ImageStat.Stat(fons.convert("L"), lletres).mean[0]
+    return t, f
+
+
+def contrasta(lg, fons, minim):
+    """Si el gris del logo s'assembla massa al de la foto en aquell racó (i es perd), el
+       fa una mica mes fosc o mes clar, nomes el que cal perque hi hagi 'minim' (% de 0
+       a 100) de diferencia. La resta de fotos queden exactament igual que abans."""
+    if minim <= 0:
+        return lg
+    t, f = to_de(lg, fons)
+    if t is None:
+        return lg
+    d = minim * 2.55
+    if abs(t - f) >= d:
+        return lg
+    # cap on hi ha mes marge: mes fosc si el fons es clar, mes clar si es fosc
+    nou = f - d if f >= 128 else f + d
+    nou = max(0.0, min(255.0, nou))
+    delta = int(round(nou - t))
+    if not delta:
+        return lg
+    r, g, b, a = lg.split()
+    desplaca = lambda v: max(0, min(255, v + delta))
+    from PIL import Image
+    return Image.merge("RGBA", (r.point(desplaca), g.point(desplaca), b.point(desplaca), a))
 
 
 def _obre_girada(path):

@@ -103,6 +103,7 @@ DEFECTE = {
         "cantonada": "baix_dreta",          # baix_dreta | baix_esquerra | dalt_dreta | dalt_esquerra
         "marge": 0,                         # % de la foto
         "opacitat": 100,                    # %
+        "contrast": 25,                     # % de diferencia minima de to amb el fons (0 = el logo sempre igual)
         "qualitat": 95,                     # JPEG
         "solta": "+ XEXIFM",                # on va el resultat de "Posar el logo a una carpeta"
     },

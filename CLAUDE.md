@@ -54,7 +54,7 @@ Altres subcarpetes (`Analogiques`) no es toquen mai.
 | `app/nucli/config.py` | `%LOCALAPPDATA%\Fotos\config.json`. Primer cop: busca `X:\FOTOS` amb el PNG del logo. `fonts()` = les de la config + qualsevol `X:\DCIM` extraible. |
 | `app/nucli/fitxers.py` | Recorre carpetes, clau = NOM+mida (com el .bat), data EXIF (cau `dates.json`), dia que acaba a les 6h. |
 | `app/nucli/importar.py` | `analitza` (que te copia, dies, grups proposats, carpeta existent suggerida) i `importa` (nomes TOTES). |
-| `app/nucli/marca.py` | Port exacte del Marca aigua.bat: gira per EXIF, 10% costat llarg, baix-dreta, q95, EXIF amb orientacio 1, mateixa mtime. 4 fils. |
+| `app/nucli/marca.py` | Port exacte del Marca aigua.bat: gira per EXIF, 10% costat llarg, baix-dreta, q95, EXIF amb orientacio 1, mateixa mtime. 4 fils. `contrast` (22/12/2026, 25 %): si el gris del logo (~123) s'assembla al fons sota les lletres, es desplaca el to (tot el PNG, alfa igual) fins a aquesta diferencia; si no, el logo queda identic. |
 | `app/nucli/carpetes.py` | Llista/estat de carpetes, estructura nova, triar (`aplica_tria`; `treu`/`recupera` encara hi son), `logo_solta`. |
 | `app/nucli/miniatures.py` | Servidor local 127.0.0.1 (port aleatori) de miniatures (`p` 360 px, a cau), grans (`g` 1800) i a mida real (`o`, zoom: un JPEG es dona tal qual, el navegador el gira per l'EXIF). Nomes fitxers registrats; tokens amb sal per sessio. |
 | `app/nucli/exportar.py` | `exporta` (Compartir: copies petites de les triades) i `copia_seguretat` (incremental, mai esborra; NO exclusiva, un lock propi). |

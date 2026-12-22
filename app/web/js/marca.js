@@ -22,6 +22,8 @@ VISTES.marca = async () => {
           <div class="cantonades">${["dalt_esquerra", "dalt_dreta", "baix_esquerra", "baix_dreta"].map((x) => `<button data-c="${x}" class="${m.cantonada === x ? "on" : ""}" title="${x.replace("_", " ")}"><i></i></button>`).join("")}</div></div></div>
         <div class="ctl"><div class="fila"><label for="m-marge">Marge</label><output id="o-marge">${m.marge} %</output></div><input type="range" id="m-marge" min="0" max="6" step="0.25" value="${m.marge}"></div>
         <div class="ctl"><div class="fila"><label for="m-opac">Opacitat</label><output id="o-opac">${m.opacitat} %</output></div><input type="range" id="m-opac" min="15" max="100" step="5" value="${m.opacitat}"></div>
+        <div class="ctl"><div class="fila"><label for="m-cont">Que no es perdi</label><output id="o-cont">${textContrast(m.contrast ?? 25)}</output></div><input type="range" id="m-cont" min="0" max="50" step="5" value="${m.contrast ?? 25}">
+          <small class="apagat">Si el gris del logo s'assembla massa al de la foto en aquell racó, el fa una mica més fosc o més clar, només el que cal. A les altres fotos queda igual.</small></div>
         <div class="ctl"><div class="fila"><label for="m-q">Qualitat JPEG</label><output id="o-q">${m.qualitat}</output></div><input type="range" id="m-q" min="80" max="100" step="1" value="${m.qualitat}">
           <small class="apagat">95 és el que feies servir amb el XnView: no es nota i ocupa menys de la meitat que l'original.</small></div>
         <div class="ctl"><div class="fila"><label for="m-sufix">Nom de les fotos amb logo</label><span class="mono suau">DSC_0001<b id="o-sufix" style="color:var(--text)">${h(e.sufix)}</b>.jpg</span></div>
@@ -50,12 +52,13 @@ VISTES.marca = async () => {
   rang("#m-marge", "marge", (v) => `${v} %`);
   $("#m-opac").id = "m-opac"; rang("#m-opac", "opacitat", (v) => `${v} %`);
   rang("#m-q", "qualitat", (v) => v);
+  rang("#m-cont", "contrast", textContrast);
   $$(".cantonades button").forEach((b) => (b.onclick = () => { $$(".cantonades button").forEach((x) => x.classList.toggle("on", x === b)); desa({ cantonada: b.dataset.c }); }));
   $("#m-sufix").oninput = (ev) => { $("#o-sufix").textContent = ev.target.value; desa({}, { sufix: ev.target.value }); };
   $("#m-fitxer").onchange = (ev) => { desa({ fitxer: ev.target.value.trim() }); pintaLogo(ev.target.value.trim()); };
   $("#m-tria").onclick = async () => { const p = await api().tria_fitxer($("#m-fitxer").value); if (p) { $("#m-fitxer").value = p; desa({ fitxer: p }); pintaLogo(p); } };
   $("#m-defecte").onclick = () => {
-    const d = { mida: 10, cantonada: "baix_dreta", marge: 0, opacitat: 100, qualitat: 95 };
+    const d = { mida: 10, cantonada: "baix_dreta", marge: 0, opacitat: 100, qualitat: 95, contrast: 25 };
     desa(d);
     setTimeout(() => VISTES.marca(), 400);
   };
@@ -82,6 +85,7 @@ VISTES.marca = async () => {
     if ($(".carrega", p)) $(".carrega", p).style.display = "none";
   }
 };
+function textContrast(v) { v = +v; return !v ? "no: sempre igual" : v <= 15 ? `poc (${v} %)` : v <= 30 ? `normal (${v} %)` : `molt (${v} %)`; }
 async function pintaLogo(path) {
   const el = $("#m-logo");
   if (!el) return;

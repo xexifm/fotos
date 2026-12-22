@@ -371,3 +371,27 @@ def test_reanomena_amb_la_copia_desconnectada(entorn, f, tmp_path):
     r = exportar.copia_seguretat(f, desti)
     assert r["copiats"] == 0 and os.path.isdir(os.path.join(desti, "2026-09-11 Catalunya nord"))
     assert not config.carrega()["copia"]["renoms"]
+
+
+def test_logo_que_no_es_perdi(tmp_path):
+    from PIL import Image, ImageDraw
+    # un logo gris (123) amb un halo, com el de debo
+    lg = Image.new("RGBA", (200, 80), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lg)
+    d.rectangle((10, 10, 190, 70), fill=(80, 80, 80, 60))
+    d.rectangle((30, 25, 170, 55), fill=(123, 123, 123, 255))
+    p = str(tmp_path / "logo.png")
+    lg.save(p)
+    m = {"fitxer": p, "mida": 50, "cantonada": "baix_dreta", "marge": 0, "opacitat": 100}
+
+    def to_del_logo(fons, contrast):
+        im = Image.new("RGB", (400, 300), (fons,) * 3)
+        marca.posa(im, dict(m, contrast=contrast))
+        return im.getpixel((300, 260))[0]           # al mig de les lletres
+
+    assert to_del_logo(125, 0) == 123               # 0: com sempre
+    assert abs(to_del_logo(125, 25) - 125) >= 60    # fons del mateix gris: es separa
+    assert to_del_logo(150, 25) < 123               # fons clar: mes fosc
+    assert to_del_logo(100, 25) > 123               # fons fosc: mes clar
+    assert to_del_logo(20, 25) == 123               # ja es veu: no es toca
+    assert to_del_logo(240, 25) == 123
