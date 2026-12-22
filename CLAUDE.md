@@ -21,11 +21,19 @@ NODE_PATH=$(npm root -g) node proves/ui/captures.js /tmp/cap   # captures de cad
 <biblioteca>\AAAA-MM Lloc\          totes les fotos AMB logo (nom + "_xexifm".jpg); hi fa la tria
 <biblioteca>\AAAA-MM Lloc\TOTES\    totes SENSE logo + RAW (NEF) + videos
 ```
+Carpetes noves: `AAAA-MM-DD Lloc` (primer dia; 22/12/2026, n'hi ha moltes el mateix mes). Les antigues
+`AAAA-MM` no es reanomenen. La llista s'ordena per `ordre` (`carpetes.descriu`: dia del nom, o la primera
+foto si es d'aquell mes), no pel nom.
+
+**Importar per sessions:** `importar.js` treballa amb `I.F` (tots els fitxers en ordre) i talls = index a `F`
+(grup `k = "g"+ini`). Un dia es pot partir on hi ha una pausa >= `importar.pausa_sessio` (60 min; cada fitxer
+porta `t`) o des de la galeria ("Nova carpeta des d'aqui", `I.punts`). `amb_copia`: la mes recent primer.
 Abans (els .bat): tria sense logo a dalt + `+ XEXIFM\` (tria amb logo) + `TOTES\` (no sempre).
 `carpetes.pla_carpeta` / `aplica` passen de l'antiga a la nova (pla -> l'usuari ho mira -> aplicar).
 
 **Tria (decidit amb l'usuari, 8/12/2026):** importar NOMES copia a `TOTES` (sense logo). A la carpeta,
-pestanya TOTES: il.luminades = a la carpeta amb logo, fosques = no. Marcar (cercle / X al visor) nomes
+pestanya TOTES: il.luminades = a la carpeta amb logo, fosques = no (nomes a la graella: al visor la foto
+no s'enfosqueix mai; `#visor.vs-dins` = fons i marc verds, `vs-canvi` = marc ambre). Marcar (cercle / X al visor) nomes
 canvia una marca (Ctrl+Z desfa; es guarda a `localStorage` per carpeta). "Acceptar la tria" ->
 feina `tria` = `carpetes.aplica_tria(nom, posa, treu)`: logo a les noves, paperera a les tretes
 (totes d'un sol cop, `sistema.a_la_paperera_varies`). Marques, fotos mirades i posicio: `<dades>\tries.json`
@@ -44,7 +52,7 @@ Altres subcarpetes (`Analogiques`) no es toquen mai.
 | `app/nucli/importar.py` | `analitza` (que te copia, dies, grups proposats, carpeta existent suggerida) i `importa` (nomes TOTES). |
 | `app/nucli/marca.py` | Port exacte del Marca aigua.bat: gira per EXIF, 10% costat llarg, baix-dreta, q95, EXIF amb orientacio 1, mateixa mtime. 4 fils. |
 | `app/nucli/carpetes.py` | Llista/estat de carpetes, estructura nova, triar (`aplica_tria`; `treu`/`recupera` encara hi son), `logo_solta`. |
-| `app/nucli/miniatures.py` | Servidor local 127.0.0.1 (port aleatori) de miniatures (`p` 360 px, a cau), grans (`g` 1800) i a mida real (`o`, zoom). Nomes fitxers registrats; tokens amb sal per sessio. |
+| `app/nucli/miniatures.py` | Servidor local 127.0.0.1 (port aleatori) de miniatures (`p` 360 px, a cau), grans (`g` 1800) i a mida real (`o`, zoom: un JPEG es dona tal qual, el navegador el gira per l'EXIF). Nomes fitxers registrats; tokens amb sal per sessio. |
 | `app/nucli/exportar.py` | `exporta` (Compartir: copies petites de les triades) i `copia_seguretat` (incremental, mai esborra; NO exclusiva, un lock propi). |
 | `app/nucli/feines.py`, `instancia.py`, `sistema.py` | Copiats del de musica (sense Spotify/Soulseek/tasca programada). |
 | `app/web/` | La finestra: `index.html`, `estil.css` (cambra fosca, ambre), `js/` (un fitxer per pantalla; `base.js` primer, `arrencada.js` l'ultim). |
@@ -67,7 +75,8 @@ Altres subcarpetes (`Analogiques`) no es toquen mai.
 8. CSS: `svg { width:16px }` per defecte (sense mida, les icones dins de text sortien gegants).
    El visor (`#visor`, z 45) va per sobre del modal (z 40).
    La foto del visor va `position:absolute; inset:0; object-fit:contain` (amb `max-height:100%` les
-   verticals sortien tallades a WebView2).
+   verticals sortien tallades a WebView2). El zoom (`#vs-zimg`) NO pot heretar aquesta regla (abans ho
+   feia i el zoom no ampliava): mida i `translate` per JS (`colocaZoom`, `V.zk` x sencera, `V.zf` centre).
 
 ## Pendent / idees
 

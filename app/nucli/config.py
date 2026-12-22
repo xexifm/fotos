@@ -93,6 +93,7 @@ DEFECTE = {
     "importar": {
         "tall_hora": 6,                     # el "dia" acaba a les 6 del mati (festes de nit)
         "dies_buits": 1,                    # dies sense fotos que pot tenir un viatge al mig
+        "pausa_sessio": 60,                 # minuts sense fotos dins un dia: s'hi pot partir la carpeta (dues sessions)
         "raw": True,                        # copiar els RAW (NEF) a TOTES
         "videos": True,                     # copiar els videos a TOTES
     },

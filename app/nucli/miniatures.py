@@ -100,6 +100,11 @@ def miniatura(path, mida="p"):
             except OSError:
                 pass
         return dades
+    if mida == "o" and os.path.splitext(path)[1].lower() in (".jpg", ".jpeg"):
+        # a mida real, un JPEG es dona tal qual: el navegador ja el gira segons l'EXIF
+        # (tornar-lo a codificar, 24 MP, trigava un segon o mes)
+        with open(path, "rb") as fh:
+            return fh.read()
     cau, maxim = (_reals, 4) if mida == "o" else (_grans, 24)
     k = (path, mida)
     with _bloq:

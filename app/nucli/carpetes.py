@@ -74,8 +74,13 @@ def descriu(nom, fx, c):
     m = re.match(r"^(\d{4})-(\d{2})", nom)
     portada = next((x["path"] for x in logo), "") or next((x["path"] for x in orig_logo), "") or \
         next((x["path"] for x in sub_antiga if _es_foto(x)), "") or next((x["path"] for x in sub_totes if _es_foto(x)), "")
+    # per ordenar: la data de la carpeta (la del nom si en te dia; si no, la primera foto si es d'aquell mes)
+    des = dates[0].date().isoformat() if dates else ""
+    md = re.match(r"^(\d{4}-\d{2}-\d{2})\b", nom)
+    dia = md.group(1) if md else des if m and des.startswith(nom[:7]) else nom[:7] + "-00" if m else ""
+    ordre = dia + " " + nom.lower()
     return {
-        "nom": nom, "estat": estat, "any": int(m.group(1)) if m else None, "mes": int(m.group(2)) if m else None,
+        "nom": nom, "estat": estat, "ordre": ordre, "any": int(m.group(1)) if m else None, "mes": int(m.group(2)) if m else None,
         "n_logo": len(logo), "n_orig": len(orig), "n_antiga": len(sub_antiga),
         "n_totes": sum(1 for x in sub_totes if _es_foto(x)), "n_raw": sum(1 for x in fx if x["tipus"] == "raw"),
         "n_video": sum(1 for x in fx if x["tipus"] == "video"), "n": len(fx),
@@ -113,7 +118,7 @@ def llista(f):
     except OSError:
         pass
     carpetes = [descriu(n, idx["carpetes"].get(n, []), c) for n in noms]
-    carpetes.sort(key=lambda x: x["nom"].lower(), reverse=True)
+    carpetes.sort(key=lambda x: x["ordre"], reverse=True)          # per data (la mes recent primer)
     carpetes.sort(key=lambda x: x["any"] is None)        # les que no son d'un any (Sense classificar...), al final
     n_estat = {}
     for x in carpetes:

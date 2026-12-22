@@ -37,16 +37,17 @@ const TIPUS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
   await pg.evaluate(() => mostra("importar"));
   await espera(2200);
   await foto("importar");
-  await pg.fill('[data-nom="2026-12-05"]', "2026-12 Andorra");
+  await pg.fill('[data-nom="g0"]', "2026-12-05 Andorra");
   await espera(200);
   await pg.evaluate(() => { vista().scrollTop = 420; });
   await espera(300);
   await foto("importar-nom");
-  await pg.click('[data-talla="1"]');
+  await pg.click(".tall.sessio button");          // dues sessions el 5/12
+  await pg.click('[data-talla="82"]');            // i el 6/12 a part
   await espera(300);
   await pg.evaluate(() => { vista().scrollTop = 300; });
   await foto("importar-partit");
-  await pg.click('[data-galeria="2026-12-05"] >> nth=0');
+  await pg.click('[data-galeria="g0"] >> nth=0');
   await espera(500);
   await pg.click(".foto .marc >> nth=2");
   await espera(200);
@@ -58,9 +59,9 @@ const TIPUS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
   await pg.click("#gg-ok");
   await espera(200);
   await pg.evaluate(() => { vista().scrollTop = 0; });
-  await pg.fill('[data-nom="2026-12-06"]', "2026-12 Andorra 2");
-  await pg.selectOption('[data-desti="2026-12-24"]', "2026-09 Franki 34").catch(() => {});
-  await pg.click('[data-accio="2026-12-24:sense_classificar"]');
+  await pg.fill('[data-nom="g48"]', "2026-12-05 Sopar");
+  await pg.fill('[data-nom="g82"]', "2026-12-06 Andorra 2");
+  await pg.click('[data-accio="g264:sense_classificar"]');
   await espera(200);
   await pg.click("#i-totes");
   await espera(400);
@@ -96,6 +97,10 @@ const TIPUS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
   await pg.mouse.click(700, 300);                 // zoom on es clica
   await espera(500);
   await foto("tria-zoom");
+  await pg.mouse.move(500, 400);
+  for (let i = 0; i < 4; i++) { await pg.mouse.wheel(0, 200); await espera(60); }    // roda enrere: menys zoom
+  await espera(300);
+  await foto("tria-zoom-roda");
   await pg.keyboard.press("z");
   await pg.keyboard.press("c");                   // comparar la rafega
   await espera(500);

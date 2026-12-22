@@ -132,11 +132,12 @@ def analitza(f, fonts=None):
 
     # --- les que ja tenen copia, per carpeta
     amb_copia = []
-    for top, fx in sorted(amb.items()):
+    for top, fx in amb.items():
         ds = sorted({fitxers.dia_de(x["data"], tall) for x in fx})
         amb_copia.append({"carpeta": top, "n": len(fx), "n_foto": sum(1 for x in fx if x["tipus"] == "foto"),
                           "des": ds[0].isoformat(), "fins": ds[-1].isoformat(), "text": text_dies(ds[0], ds[-1]),
                           "sense_classificar": top == sc, "mini": miniatures.url(next((x["path"] for x in fx if x["tipus"] == "foto"), ""))})
+    amb_copia.sort(key=lambda x: (x["fins"], x["des"], x["carpeta"]), reverse=True)      # les mes recents primer
 
     # --- les que no, per dies
     per_dia = {}
@@ -153,7 +154,7 @@ def analitza(f, fonts=None):
             "n_video": sum(1 for x in fx if x["tipus"] == "video"),
             "hores": [fx[0]["data"].strftime("%H:%M"), fx[-1]["data"].strftime("%H:%M")],
             "fitxers": [{"path": x["path"], "nom": x["nom"], "mida": x["mida"], "tipus": x["tipus"],
-                         "hora": x["data"].strftime("%H:%M"), "mini": miniatures.url(x["path"]) if x["tipus"] in ("foto", "imatge") else ""}
+                         "hora": x["data"].strftime("%H:%M"), "t": int(x["data"].timestamp()), "mini": miniatures.url(x["path"]) if x["tipus"] in ("foto", "imatge") else ""}
                         for x in fx],
         })
 
@@ -172,7 +173,7 @@ def analitza(f, fonts=None):
             dins = sum(1 for i in g if dies_ord[i] in conj)
             if dins > punts:
                 millor, punts = top, dins
-        grups.append({"dies": g, "carpeta": millor, "nom": millor or d0.strftime("%Y-%m "),
+        grups.append({"dies": g, "carpeta": millor, "nom": millor or d0.strftime("%Y-%m-%d "),
                       "text": text_dies(d0, d1)})
 
     carpetes = sorted([t for t in idx["carpetes"] if t and t != sc and not config.coincideix(t, no_tocar)],
@@ -196,7 +197,8 @@ def analitza(f, fonts=None):
         "amb_copia": amb_copia, "dies": dies, "grups": grups, "carpetes": carpetes,
         "biblioteca": idx["arrel"], "sense_classificar": sc,
         "estructura": {"totes": c["estructura"]["totes"], "sufix": c["estructura"]["sufix"]},
-        "opcions": {"raw": c["importar"].get("raw", True), "videos": c["importar"].get("videos", True)},
+        "opcions": {"raw": c["importar"].get("raw", True), "videos": c["importar"].get("videos", True),
+                    "pausa": int(c["importar"].get("pausa_sessio", 60) or 60)},
     }
 
 
@@ -352,7 +354,7 @@ def ignora(claus, treu=False):
 
 def nom_suggerit(dia_iso):
     d = dt.date.fromisoformat(dia_iso)
-    return d.strftime("%Y-%m ")
+    return d.strftime("%Y-%m-%d ")
 
 
 def es_nom_carpeta(nom):

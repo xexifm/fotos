@@ -34,7 +34,8 @@ def test_analitza(entorn, f):
     assert r["dies"][1]["n_foto"] == 3 and r["dies"][1]["n_raw"] == 3
     # 5 i 6 junts; el 20 a part
     assert [g["dies"] for g in r["grups"]] == [[0, 1], [2]]
-    assert r["grups"][0]["nom"] == "2026-12 "
+    assert r["grups"][0]["nom"] == "2026-12-05 "          # amb el primer dia (s'ordenen be encara que n'hi hagi moltes el mateix mes)
+    assert all(isinstance(x["t"], int) for d in r["dies"] for x in d["fitxers"])     # per partir un dia en sessions
     assert "2026-09 Catalunya nord" in r["carpetes"]
     assert "Sense classificar" not in r["carpetes"] and "XnViewMP" not in r["carpetes"]
 
@@ -304,3 +305,25 @@ def test_copia_no_dins_la_biblioteca(entorn, f):
     import pytest
     with pytest.raises(RuntimeError):
         exportar.copia_seguretat(f, os.path.join(entorn["bib"], "copia"))
+
+
+def test_ja_en_tens_copia_les_mes_recents_primer(entorn, f):
+    r = importar.analitza(f)
+    paths = [x["path"] for i in r["grups"][0]["dies"] for x in r["dies"][i]["fitxers"]]
+    importar.importa(f, [{"accio": "nova", "nom": "2026-12-05 Prova", "fitxers": paths}])
+    r = importar.analitza(f)
+    assert [x["carpeta"] for x in r["amb_copia"]] == ["2026-12-05 Prova", "2026-09 Catalunya nord"]
+
+
+def test_carpetes_per_data(entorn, f):
+    for n in ("2026-12 Abans", "2026-12-20 Despres", "2026-12-03 Primer"):
+        os.makedirs(os.path.join(entorn["bib"], n))
+    noms = [x["nom"] for x in carpetes.llista(f)["carpetes"] if x["any"]]
+    assert noms.index("2026-12-20 Despres") < noms.index("2026-12-03 Primer") < noms.index("2026-12 Abans")
+
+
+def test_zoom_dona_el_jpeg_tal_qual(entorn):
+    from nucli import miniatures
+    p = next(os.path.join(dp, n) for dp, _d, fn in os.walk(entorn["card"]) for n in fn if n.endswith(".JPG"))
+    with open(p, "rb") as fh:
+        assert miniatures.miniatura(p, "o") == fh.read()

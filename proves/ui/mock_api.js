@@ -29,10 +29,11 @@
     dades: "C:\\Users\\SERGI\\AppData\\Local\\Fotos", remot: false, copia,
   };
   let n = 0;
-  const fitx = (dia, hora, i, tipus = "foto") => ({ path: `E:\\DCIM\\101D3300\\DSC_${String(1300 + i).padStart(4, "0")}.${tipus === "raw" ? "NEF" : tipus === "video" ? "MOV" : "JPG"}`, nom: `DSC_${String(1300 + i).padStart(4, "0")}.${tipus === "raw" ? "NEF" : tipus === "video" ? "MOV" : "JPG"}`, mida: 8000000 + i, tipus, hora, mini: tipus === "foto" ? foto(i) : "" });
-  const dia = (iso, sem, nf, h0, h1, ini_, video = 0) => {
+  const fitx = (dia, hora, i, tipus = "foto") => ({ t: Math.round(Date.parse(`${dia}T${hora}:00`) / 1000), path: `E:\\DCIM\\101D3300\\DSC_${String(1300 + i).padStart(4, "0")}.${tipus === "raw" ? "NEF" : tipus === "video" ? "MOV" : "JPG"}`, nom: `DSC_${String(1300 + i).padStart(4, "0")}.${tipus === "raw" ? "NEF" : tipus === "video" ? "MOV" : "JPG"}`, mida: 8000000 + i, tipus, hora, mini: tipus === "foto" ? foto(i) : "" });
+  // 'pausa': a partir de la foto 'pausa' (si n'hi ha), tot 5 hores mes tard (dues sessions el mateix dia)
+  const dia = (iso, sem, nf, h0, h1, ini_, video = 0, pausa = 0) => {
     const f = [];
-    for (let i = 0; i < nf; i++) { const hh = `${String(Math.floor(h0 + ((h1 - h0) * i) / nf)).padStart(2, "0")}:${String((i * 7) % 60).padStart(2, "0")}`; f.push(fitx(iso, hh, ini_ + i)); f.push(fitx(iso, hh, ini_ + i, "raw")); }
+    for (let i = 0; i < nf; i++) { const mn = Math.floor(h0 * 60 + ((h1 - h0) * 60 * i) / nf + (pausa && i >= pausa ? 300 : 0)), hh = `${String(Math.floor(mn / 60)).padStart(2, "0")}:${String(mn % 60).padStart(2, "0")}`; f.push(fitx(iso, hh, ini_ + i)); f.push(fitx(iso, hh, ini_ + i, "raw")); }
     for (let i = 0; i < video; i++) f.push(fitx(iso, "18:00", ini_ + 90 + i, "video"));
     return { dia: iso, text: "", setmana: sem, n: f.length, n_foto: nf, n_raw: nf, n_video: video, hores: [`${String(h0).padStart(2, "0")}:02`, `${String(h1).padStart(2, "0")}:41`], fitxers: f };
   };
@@ -42,10 +43,10 @@
       { carpeta: "2026-09 Catalunya nord", n: 1112, n_foto: 556, des: "2026-09-11", fins: "2026-09-13", text: "11-13 de setembre de 2026", sense_classificar: false, mini: foto(3) },
       { carpeta: "2026-09 Franki 34", n: 148, n_foto: 74, des: "2026-09-05", fins: "2026-09-05", text: "5 de setembre de 2026", sense_classificar: false, mini: foto(7) },
       { carpeta: "Sense classificar", n: 2, n_foto: 1, des: "2026-09-15", fins: "2026-09-15", text: "15 de setembre de 2026", sense_classificar: true, mini: foto(5) }],
-    dies: [dia("2026-12-05", "ds", 41, 11, 20, 0), dia("2026-12-06", "dg", 90, 9, 23, 41, 2), dia("2026-12-24", "dj", 6, 20, 23, 140)],
-    grups: [{ dies: [0, 1], carpeta: "", nom: "2026-12 ", text: "5-6 de desembre de 2026" }, { dies: [2], carpeta: "", nom: "2026-12 ", text: "24 de desembre de 2026" }],
+    dies: [dia("2026-12-05", "ds", 41, 10, 14, 0, 0, 24), dia("2026-12-06", "dg", 90, 9, 23, 41, 2), dia("2026-12-24", "dj", 6, 20, 23, 140)],
+    grups: [{ dies: [0, 1], carpeta: "", nom: "2026-12-05 ", text: "5-6 de desembre de 2026" }, { dies: [2], carpeta: "", nom: "2026-12-24 ", text: "24 de desembre de 2026" }],
     carpetes: ["2026-09 Franki 34", "2026-09 Catalunya nord", "2026-06 London", "2026-05 Llafranc", "2026-05 Leo", "2026-05 Jordi 60"],
-    biblioteca: B, sense_classificar: "Sense classificar", estructura: { totes: "TOTES", sufix: "_xexifm" }, opcions: { raw: true, videos: true },
+    biblioteca: B, sense_classificar: "Sense classificar", estructura: { totes: "TOTES", sufix: "_xexifm" }, opcions: { raw: true, videos: true, pausa: 60 },
   };
   const NOMS = [["2026-12 Andorra", "nova", 0, 131], ["2026-09 Franki 34", "nova", 74, 140], ["2026-09 Catalunya nord", "antiga", 68, 556], ["2026-06 London", "antiga", 49, 131], ["2026-05 Llafranc", "antiga", 61, 296], ["2026-05 Leo", "antiga", 12, 20],
     ["2026-05 Jordi 60", "antiga", 40, 197], ["2026-03 Dinar Badalona", "antiga", 18, 65], ["2026-02 Calçotada Cim", "antiga", 37, 225], ["2026-01 Costa Rica + NY", "no_tocar", 1843, 0], ["2025-12 Santa Llúcia", "antiga", 22, 0],

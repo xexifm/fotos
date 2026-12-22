@@ -78,7 +78,7 @@ async function refrescaCarpeta(...noms) {
     if (x) { if (i >= 0) C[i] = x; else C.push(x); } else if (i >= 0) C.splice(i, 1);
     S.carp.n_fitxers += (x ? x.n : 0) - (vell ? vell.n : 0);
   }
-  S.carp.carpetes.sort((a, b) => (!a.any - !b.any) || (a.nom.toLowerCase() < b.nom.toLowerCase() ? 1 : -1));
+  S.carp.carpetes.sort((a, b) => (!a.any - !b.any) || ((a.ordre || a.nom.toLowerCase()) < (b.ordre || b.nom.toLowerCase()) ? 1 : -1));      // per data, la mes recent primer
   const est = {};
   S.carp.carpetes.forEach((x) => (est[x.estat] = (est[x.estat] || 0) + 1));
   S.carp.estats = est;

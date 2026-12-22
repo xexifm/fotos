@@ -50,7 +50,8 @@ VISTES.config = async (anar) => {
     ${sec("importar", "Importar", "Com es proposen les carpetes i què es copia.",
       grup("Proposta de carpetes",
         fila("El dia acaba a les", "Les fotos d'una festa a les 2 de la nit són del dia de la festa.", num_("importar.tall_hora", im.tall_hora, "h", 0, 12)) +
-        fila("Dies sense fotos dins d'un viatge", "Si entre dos dies amb fotos n'hi ha més que aquests, et proposo dues carpetes (després les pots ajuntar o partir).", num_("importar.dies_buits", im.dies_buits, "dies", 0, 30))) +
+        fila("Dies sense fotos dins d'un viatge", "Si entre dos dies amb fotos n'hi ha més que aquests, et proposo dues carpetes (després les pots ajuntar o partir).", num_("importar.dies_buits", im.dies_buits, "dies", 0, 30)) +
+        fila("Pausa entre dues sessions", "Si dins un mateix dia passa aquesta estona sense fotos, et deixo partir-lo en dues carpetes (les tisores entre les dues sessions).", num_("importar.pausa_sessio", im.pausa_sessio ?? 60, "min", 10, 600))) +
       grup("Què es copia a TOTES",
         fila("Els RAW (NEF)", "Encara que només et quedis el JPG, és la còpia de seguretat de la foto.", interr("importar.raw", im.raw)) +
         fila("Els vídeos", "Només a TOTES (sense logo).", interr("importar.videos", im.videos))) +

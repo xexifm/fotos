@@ -224,11 +224,11 @@ document.addEventListener("load", (e) => {
    mira (la foto s'ha vist), rafega (les fotos de la mateixa rafega, o null).
 
    - Primer es veu la miniatura (ja carregada) i, quan arriba, la gran.
-   - ZOOM: clic a la foto (o Z) la mostra a mida real on has clicat; arrossega per moure't,
-     clica per sortir. Passant de foto, el zoom es queda al mateix lloc (per comparar
-     l'enfocament de dues fotos gairebe iguals).
+   - ZOOM: clic a la foto (o Z) la mostra a mida real on has clicat; la roda del ratoli en
+     posa mes o menys; arrossega per moure't, clica per sortir. Passant de foto, el zoom es
+     queda al mateix lloc (per comparar l'enfocament de dues fotos gairebe iguals).
    - COMPARAR (C): les fotos d'una rafega una al costat de l'altra. */
-const V = { llista: [], i: 0, marca: null, zoom: false, zf: [0.5, 0.5], comp: null };
+const V = { llista: [], i: 0, marca: null, zoom: false, zf: [0.5, 0.5], zk: null, comp: null };
 function obreVisor(llista, i = 0, marca = null) {
   V.llista = llista; V.i = i; V.marca = marca; V.zoom = false; V.comp = null;
   $("#visor").hidden = false;
@@ -236,8 +236,8 @@ function obreVisor(llista, i = 0, marca = null) {
 }
 function tancaVisor() {
   $("#visor").hidden = true;
-  $("#visor").classList.remove("vs-fora", "comparant", "ampliat");
-  $("#vs-img").removeAttribute("src"); $("#vs-zimg").removeAttribute("src");
+  $("#visor").classList.remove("vs-dins", "vs-fora", "vs-canvi", "comparant", "ampliat");
+  $("#vs-img").removeAttribute("src"); $("#vs-zimg").removeAttribute("src"); delete $("#vs-zimg").dataset.de;
   $("#vs-zoom").hidden = true; $("#vs-comp").hidden = true; $("#vs-comp").innerHTML = "";
   V.zoom = false; V.comp = null;
   if (V.marca && V.marca.enTancar) V.marca.enTancar();
@@ -268,9 +268,13 @@ function pintaVisor() {
   $("#vs-info").textContent = `${V.i + 1} de ${V.llista.length}${x.hora ? " · " + x.hora : ""}`;
   $("#vs-ant").disabled = V.i <= 0;
   $("#vs-seg").disabled = V.i >= V.llista.length - 1;
-  $("#visor").classList.toggle("vs-fora", !!(M && M.tipus === "tria" && !M.es(x)));
+  // a la tria, el color del voltant diu si es a la carpeta (verd) o no; la foto no es toca
+  const enTria = !!(M && M.tipus === "tria");
+  $("#visor").classList.toggle("vs-dins", enTria && M.es(x));
+  $("#visor").classList.toggle("vs-fora", enTria && !M.es(x));
+  $("#visor").classList.toggle("vs-canvi", enTria && M.canvi(x));
   const raf = M && M.rafega ? M.rafega(x) : null;
-  const zoomTecla = x.real ? `<span><kbd>Z</kbd> o clic: zoom</span>` : "";
+  const zoomTecla = x.real || x.gran ? `<span><kbd>Z</kbd>, clic o roda: zoom</span>` : "";
   if (M && M.tipus === "tria") {
     $("#vs-marca").innerHTML = (raf ? `<button class="btn" id="vs-comp-b" title="Veure les ${raf.length} fotos de la ràfega una al costat de l'altra">${ico("albums")}Comparar la ràfega (${raf.length}) <kbd style="margin-left:4px">C</kbd></button>` : "") + botoTria(x);
     $("#vs-mrc").onclick = () => { M.canvia(x); pintaVisor(); };
@@ -279,8 +283,9 @@ function pintaVisor() {
     if (M.mira) M.mira(x);
   } else if (M) {
     const on = M.es(x);
-    $("#vs-marca").innerHTML = `<button class="btn ${on ? (M.tipus === "treu" ? "on-treu" : "on-posa") : ""}" id="vs-mrc">${ico(M.tipus === "treu" ? "x" : "mes")}${on ? (M.tipus === "treu" ? "Es treurà" : "Es posarà") : M.tipus === "treu" ? "Treure-la" : "Posar-la a la carpeta"} <kbd style="margin-left:4px">X</kbd></button>`;
+    $("#vs-marca").innerHTML = (M.extra ? M.extra.html(x) : "") + `<button class="btn ${on ? (M.tipus === "treu" ? "on-treu" : "on-posa") : ""}" id="vs-mrc">${ico(M.tipus === "treu" ? "x" : "mes")}${on ? (M.tipus === "treu" ? "Es treurà" : "Es posarà") : M.tipus === "treu" ? "Treure-la" : "Posar-la a la carpeta"} <kbd style="margin-left:4px">X</kbd></button>`;
     $("#vs-mrc").onclick = () => { M.canvia(x); pintaVisor(); };
+    if ($("#vs-extra")) $("#vs-extra").onclick = () => M.extra.fes(x);
     $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span><span><kbd>X</kbd> ${M.tipus === "treu" ? "treure / deixar" : "posar / no"}</span>${zoomTecla}<span><kbd>Esc</kbd> tancar</span>${M.resum ? `<span class="apagat">${M.resum()}</span>` : ""}`;
   } else { $("#vs-marca").innerHTML = ""; $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span>${zoomTecla}<span><kbd>Esc</kbd> tancar</span>`; }
   if (V.zoom) pintaZoom(); else surtZoom();
@@ -289,31 +294,69 @@ function pintaVisor() {
     const y = V.llista[j];
     if (y && (y.gran || y.mini)) { const pre = new Image(); pre.src = y.gran || y.mini; }
   }
+  if (V.zoom && V.llista[V.i + 1] && V.llista[V.i + 1].real) { const pre = new Image(); pre.src = V.llista[V.i + 1].real; }
 }
 
-/* ---- zoom a mida real */
+/* ---- zoom
+   La foto es fa gran dins la mateixa finestra: primer amb la que ja hi ha (la de 1800 px, es veu
+   al moment) i, quan arriba, amb la de mida real. V.zk = quantes vegades mes gran que "sencera"
+   (1 = sencera); V.zf = el punt de la foto que queda al mig (0..1). Roda: mes o menys zoom on
+   tens el ratoli. Arrossegar: moure's. Un clic sense arrossegar: fora el zoom. */
 const entre01 = (v) => Math.max(0, Math.min(1, v));
-function zoomA(fx, fy) {
+const Z = { w: 0, h: 0, real: "", llarg: 6000 };      // mida de la foto que es mostra; 'llarg' = el costat llarg de l'ultima a mida real
+function zoomEncaixa() {
+  // la mida de la foto "sencera" (com es veu sense zoom) dins la finestra
+  const r = $(".vs-foto").getBoundingClientRect(), a = Z.w && Z.h ? Z.w / Z.h : 1.5;
+  const fw = Math.min(r.width, r.height * a);
+  return { W: r.width, H: r.height, fw, fh: fw / a };
+}
+const zoom100 = () => { const e = zoomEncaixa(); return Math.max(1.5, Z.llarg / Math.max(e.fw, e.fh)); };       // la k a la qual es veu a mida real
+function zoomA(fx, fy, k) {
   const x = V.llista[V.i];
-  if (!x || !x.real) return;
+  if (!x || !(x.real || x.gran)) return;
   V.zoom = true; V.zf = [entre01(fx), entre01(fy)];
+  if (k) V.zk = k; else if (!V.zk || V.zk <= 1.05) V.zk = null;      // null: al 100% (es calcula quan se sap la mida)
   pintaZoom();
+}
+function colocaZoom() {
+  const zi = $("#vs-zimg"), e = zoomEncaixa();
+  if (V.zk == null) V.zk = zoom100();
+  const maxk = Math.max(zoom100() * 2, 3);
+  V.zk = Math.max(1, Math.min(maxk, V.zk));
+  const dw = e.fw * V.zk, dh = e.fh * V.zk;
+  let l = e.W / 2 - V.zf[0] * dw, t = e.H / 2 - V.zf[1] * dh;
+  l = dw > e.W ? Math.min(0, Math.max(e.W - dw, l)) : (e.W - dw) / 2;
+  t = dh > e.H ? Math.min(0, Math.max(e.H - dh, t)) : (e.H - dh) / 2;
+  V.zf = [entre01((e.W / 2 - l) / dw), entre01((e.H / 2 - t) / dh)];
+  Object.assign(zi.style, { width: dw + "px", height: dh + "px", transform: `translate(${l}px, ${t}px)` });
+  $("#vs-zpct").textContent = `${Math.round((100 * Math.max(dw, dh)) / Z.llarg)} %${Z.real ? "" : " · carregant…"}`;
+  return { l, t, dw, dh, e };
 }
 function pintaZoom() {
   const x = V.llista[V.i], z = $("#vs-zoom"), zi = $("#vs-zimg");
-  if (!x || !x.real) { surtZoom(); return; }
+  if (!x || !(x.real || x.gran)) { surtZoom(); return; }
   $("#visor").classList.add("ampliat");
-  $("#vs-img").hidden = true; z.hidden = false;
-  const posa = () => {
-    $("#vs-carrega").hidden = true;
-    z.scrollLeft = V.zf[0] * zi.naturalWidth - z.clientWidth / 2;
-    z.scrollTop = V.zf[1] * zi.naturalHeight - z.clientHeight / 2;
-  };
-  if (zi.getAttribute("src") === x.real && zi.complete && zi.naturalWidth) { posa(); return; }
-  $("#vs-carrega").hidden = false;
-  zi.onload = posa;
-  zi.onerror = () => { $("#vs-carrega").hidden = true; surtZoom(); };
-  zi.src = x.real;
+  $("#vs-img").hidden = true; z.hidden = false; $("#vs-carrega").hidden = true;
+  const base = $("#vs-img");
+  if (zi.dataset.de !== (x.path || x.gran)) {
+    // la que ja es veu (gran o miniatura), al moment; la real quan arribi
+    zi.dataset.de = x.path || x.gran;
+    Z.real = "";
+    zi.src = base.getAttribute("src") || x.gran || x.mini;
+    Z.w = base.naturalWidth || 3; Z.h = base.naturalHeight || 2;
+    if (!x.real) Z.llarg = Math.max(Z.w, Z.h);
+    if (x.real) {
+      const r = new Image();
+      r.onload = () => {
+        if (V.llista[V.i] !== x || !V.zoom) return;
+        Z.llarg = Math.max(r.naturalWidth, r.naturalHeight); Z.w = r.naturalWidth; Z.h = r.naturalHeight; Z.real = x.real;
+        zi.src = x.real; colocaZoom();
+      };
+      r.src = x.real;
+      if (r.complete && r.naturalWidth) r.onload();
+    }
+  }
+  colocaZoom();
 }
 function surtZoom() {
   V.zoom = false;
@@ -321,23 +364,54 @@ function surtZoom() {
   $("#vs-zoom").hidden = true;
   if (!V.comp) $("#vs-img").hidden = false;
 }
-function clicAZoom(ev) {
+function puntDeLaFoto(ev) {
+  // on has clicat de la foto sencera (0..1)
   const img = $("#vs-img"), r = img.getBoundingClientRect(), nw = img.naturalWidth, nh = img.naturalHeight;
-  if (!nw || !nh) return;
+  if (!nw || !nh) return [0.5, 0.5];
   const s = Math.min(r.width / nw, r.height / nh), w = nw * s, hh = nh * s;
-  zoomA((ev.clientX - (r.left + (r.width - w) / 2)) / w, (ev.clientY - (r.top + (r.height - hh) / 2)) / hh);
+  return [(ev.clientX - (r.left + (r.width - w) / 2)) / w, (ev.clientY - (r.top + (r.height - hh) / 2)) / hh];
+}
+function rodaZoom(ev) {
+  const x = V.llista[V.i];
+  if (!x || V.comp || !(x.real || x.gran)) return;
+  ev.preventDefault();
+  const f = Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0018));
+  if (!V.zoom) {
+    if (f <= 1) return;
+    const [px, py] = puntDeLaFoto(ev);
+    zoomA(px, py, Math.min(f * 1.6, 2));
+    return;
+  }
+  // el punt que tens sota el ratoli es queda sota el ratoli
+  const zi = $("#vs-zimg"), c = $(".vs-foto").getBoundingClientRect();
+  const ara = colocaZoom(), mx = ev.clientX - c.left, my = ev.clientY - c.top;
+  const px = (mx - ara.l) / ara.dw, py = (my - ara.t) / ara.dh;
+  const k = V.zk * f;
+  if (k <= 1.02) { surtZoom(); return; }
+  const dw = ara.e.fw * k, dh = ara.e.fh * k;
+  V.zk = k;
+  V.zf = [(ara.e.W / 2 - (mx - px * dw)) / dw, (ara.e.H / 2 - (my - py * dh)) / dh];
+  colocaZoom();
 }
 function lligaZoom() {
-  const z = $("#vs-zoom"), zi = $("#vs-zimg");
+  const z = $("#vs-zoom");
   let ar = null;
-  $("#vs-img").onclick = clicAZoom;
-  z.onscroll = () => { if (V.zoom && zi.naturalWidth) V.zf = [entre01((z.scrollLeft + z.clientWidth / 2) / zi.naturalWidth), entre01((z.scrollTop + z.clientHeight / 2) / zi.naturalHeight)]; };
-  z.onmousedown = (e) => { if (e.button !== 0) return; e.preventDefault(); ar = { x: e.clientX, y: e.clientY, sl: z.scrollLeft, st: z.scrollTop, mogut: false }; z.classList.add("arrossega"); };
+  $("#vs-img").onclick = (ev) => { const [px, py] = puntDeLaFoto(ev); zoomA(px, py); };
+  $(".vs-foto").addEventListener("wheel", rodaZoom, { passive: false });
+  z.onmousedown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    ar = { x: e.clientX, y: e.clientY, zf: [...V.zf], mogut: false };
+    z.classList.add("arrossega");
+  };
   window.addEventListener("mousemove", (e) => {
     if (!ar) return;
     const dx = e.clientX - ar.x, dy = e.clientY - ar.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) ar.mogut = true;
-    z.scrollLeft = ar.sl - dx; z.scrollTop = ar.st - dy;
+    if (!ar.mogut) return;
+    const ee = zoomEncaixa();
+    V.zf = [ar.zf[0] - dx / (ee.fw * V.zk), ar.zf[1] - dy / (ee.fh * V.zk)];
+    colocaZoom();
   });
   window.addEventListener("mouseup", () => {
     if (!ar) return;
@@ -345,6 +419,7 @@ function lligaZoom() {
     ar = null; z.classList.remove("arrossega");
     if (clic) surtZoom();          // un clic sense arrossegar: fora el zoom
   });
+  window.addEventListener("resize", () => { if (V.zoom && !$("#visor").hidden) colocaZoom(); });
 }
 
 /* ---- comparar les fotos d'una rafega */
@@ -368,7 +443,7 @@ function pintaComp() {
   const C = V.comp, M = V.marca, c = $("#vs-comp"), n = C.grup.length;
   const x = C.grup[C.f];
   $("#visor").classList.add("comparant");
-  $("#visor").classList.remove("vs-fora");
+  $("#visor").classList.remove("vs-dins", "vs-fora", "vs-canvi");
   $("#vs-img").hidden = true; $("#vs-carrega").hidden = true; c.hidden = false;
   c.style.setProperty("--cols", n <= 3 ? n : n <= 4 ? 2 : n <= 6 ? 3 : 4);
   c.innerHTML = C.grup.map((y, j) => `<div class="vc ${M.es(y) ? "dins" : "fora"} ${j === C.f ? "focus" : ""}" data-j="${j}">
@@ -409,6 +484,12 @@ function lligaVisor() {
       pintaVisor();
     }
     else if (tecla("z") && !e.ctrlKey && !e.metaKey && !V.comp) { if (V.zoom) surtZoom(); else zoomA(V.zf[0], V.zf[1]); }
+    else if ((k === "+" || k === "=" || k === "-") && !V.comp) {
+      const f = k === "-" ? 1 / 1.4 : 1.4;
+      if (!V.zoom) { if (f > 1) zoomA(V.zf[0], V.zf[1], 2); }
+      else if (V.zk * f <= 1.02) surtZoom();
+      else { V.zk *= f; colocaZoom(); }
+    }
     else if (tecla("c") && !e.ctrlKey && M && M.rafega) { if (V.comp) tancaComp(); else obreComp(); }
     else if (V.comp && /^[1-9]$/.test(k) && +k <= V.comp.grup.length) { V.comp.f = +k - 1; M.canvia(V.comp.grup[V.comp.f]); pintaComp(); }
     else if ((tecla("x") || k === " " || k === "Delete") && M && M.tipus === "tria") { M.canvia(actual()); pintaVisor(); }

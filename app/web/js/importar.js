@@ -65,33 +65,65 @@ async function analitzaTargeta() {
 }
 
 function preparaImp(r) {
-  const I = { r, talls: new Set(), noms: {}, accio: {}, desti: {}, fora: new Set(), fets: {}, vist: new Set() };
-  r.grups.forEach((g) => { if (g.dies[0] > 0) I.talls.add(g.dies[0]); });
+  // F: tots els fitxers en ordre (dia rere dia); un grup = un tros seguit de F
+  const F = [];
+  r.dies.forEach((d, i) => d.fitxers.forEach((x) => F.push({ ...x, di: i })));
+  const iniDia = [];
+  r.dies.forEach((d, i) => iniDia.push(i ? iniDia[i - 1] + r.dies[i - 1].fitxers.length : 0));
+  const I = { r, F, iniDia, punts: new Set(), talls: new Set(), noms: {}, accio: {}, desti: {}, fora: new Set(), fets: {}, vist: new Set() };
+  r.grups.forEach((g) => { if (g.dies[0] > 0) I.talls.add(iniDia[g.dies[0]]); });
   S.imp = I;
 }
 
+/* Els trossos on es pot partir: cada dia i, dins d'un dia, on hi ha una pausa llarga
+   (dues sessions) o on has dit "nova carpeta des d'aquesta foto". */
+function blocsImp() {
+  const I = S.imp, F = I.F, pausa = 60 * (I.r.opcions.pausa || 60), out = [];
+  F.forEach((x, j) => {
+    const ant = F[j - 1];
+    const nou = !ant || ant.di !== x.di || I.punts.has(j) || (x.t && ant.t && x.t - ant.t >= pausa);
+    if (nou) out.push({ ini: j, fi: j + 1, di: x.di, pausa: ant && ant.di === x.di && x.t && ant.t ? x.t - ant.t : 0 });
+    else out[out.length - 1].fi = j + 1;
+  });
+  for (const b of out) {
+    const fx = F.slice(b.ini, b.fi);
+    b.n_foto = fx.filter((x) => x.tipus === "foto" || x.tipus === "imatge").length;
+    b.n_video = fx.filter((x) => x.tipus === "video").length;
+    b.hores = [fx[0].hora, fx[fx.length - 1].hora];
+    b.part = out.some((c) => c !== b && c.di === b.di);       // el dia te mes d'una sessio
+  }
+  return out;
+}
+const textPausa = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h${Math.round((s % 3600) / 60) ? ` ${Math.round((s % 3600) / 60)} min` : ""}` : `${Math.round(s / 60)} min`);
+
 /* Els grups d'ara (segons on hi ha talls) amb els seus valors */
 function grupsImp() {
-  const I = S.imp, d = I.r.dies, out = [];
-  d.forEach((_dia, i) => { if (i === 0 || I.talls.has(i)) out.push({ dies: [] }); out[out.length - 1].dies.push(i); });
+  const I = S.imp, d = I.r.dies, F = I.F, out = [], B = blocsImp();
+  B.forEach((b, bi) => { if (!bi || I.talls.has(b.ini)) out.push({ blocs: [] }); out[out.length - 1].blocs.push(b); });
   for (const g of out) {
-    g.k = d[g.dies[0]].dia;
-    const prop = I.r.grups.find((x) => x.dies[0] === g.dies[0]) || {};
+    g.ini = g.blocs[0].ini; g.fi = g.blocs[g.blocs.length - 1].fi;
+    g.k = "g" + g.ini;
+    g.dies = [...new Set(g.blocs.map((b) => b.di))];
+    const di0 = g.dies[0], di1 = g.dies[g.dies.length - 1];
+    const prop = I.r.grups.find((x) => x.dies[0] === di0) || {};
+    // la proposta (afegir a una carpeta que ja tens) val si el grup son exactament aquells dies
+    const sencer = prop.dies && g.ini === I.iniDia[prop.dies[0]] && g.fi === I.iniDia[prop.dies[prop.dies.length - 1]] + d[prop.dies[prop.dies.length - 1]].fitxers.length;
     if (!I.vist.has(g.k)) {
       I.vist.add(g.k);
-      const sug = prop.carpeta && prop.dies.length === g.dies.length ? prop.carpeta : "";
+      const sug = prop.carpeta && sencer ? prop.carpeta : "";
       I.accio[g.k] = sug ? "afegir" : "nova";
       I.desti[g.k] = sug || "";
-      I.noms[g.k] = I.noms[g.k] || d[g.dies[0]].dia.slice(0, 7) + " ";
+      I.noms[g.k] = I.noms[g.k] || d[di0].dia + " ";
     }
-    g.suggerida = prop.carpeta || "";
-    g.tots = g.dies.flatMap((i) => d[i].fitxers);
+    g.suggerida = prop.carpeta || (I.r.grups.find((x) => x.dies.includes(di0)) || {}).carpeta || "";
+    g.tots = F.slice(g.ini, g.fi);
     g.fitxers = g.tots.filter((x) => !I.fora.has(x.path));
     g.fotos = g.fitxers.filter((x) => x.tipus === "foto" || x.tipus === "imatge");
     g.n_raw = g.fitxers.filter((x) => x.tipus === "raw").length;
     g.n_video = g.fitxers.filter((x) => x.tipus === "video").length;
-    const d0 = d[g.dies[0]].dia, d1 = d[g.dies[g.dies.length - 1]].dia;
-    g.text = textDies(d0, d1);
+    g.text = textDies(d[di0].dia, d[di1].dia);
+    // nomes un tros del dia (una de dues sessions): amb les hores
+    if (g.dies.length === 1 && g.blocs.length < B.filter((b) => b.di === di0).length) g.text += ` · ${g.tots[0].hora}–${g.tots[g.tots.length - 1].hora}`;
   }
   return out;
 }
@@ -110,7 +142,7 @@ function errorNom(nom) {
   if (!nom) return "Posa-li un nom.";
   if (/[<>:"/\\|?*]/.test(nom)) return "El nom no pot tenir < > : \" / \\ | ? *";
   if (/[. ]$/.test(nom)) return "No pot acabar amb un punt.";
-  if (/^\d{4}-\d{2}$/.test(nom)) return "Falta el nom (p. ex. «" + nom + " Lisboa»).";
+  if (/^\d{4}-\d{2}(-\d{2})?$/.test(nom)) return "Falta el nom (p. ex. «" + nom + " Lisboa»).";
   return "";
 }
 function accioValida(g) {
@@ -145,7 +177,7 @@ function pintaCosImportar() {
       <div class="targeta kpi"><div class="etiq">Ignorades</div><div class="valor">${num(r.n_ignorades)}</div><div class="apagat petit">${r.n_ignorades ? `<a href="#" data-cfg="importar">tornar-les a proposar</a>` : "les que dius que no vols"}</div></div>
     </div>
     ${!r.dies.length ? `<div class="ok-caixa mt"><b>${ico("check")} Totes les fotos ${r.fonts.length === 1 ? "de la targeta" : "d'aquí"} tenen còpia.</b> <span class="suau">Ja pots buidar la targeta (millor formatant-la a la càmera).</span></div>` : ""}
-    <div id="i-grups">${G.map((g, gi) => (gi ? `<div class="uneix"><button class="btn petit fantasma" data-uneix="${g.dies[0]}" title="Que aquest grup i l'anterior siguin una sola carpeta">${ico("uneix")}Ajuntar amb l'anterior</button></div>` : "") + htmlGrup(g)).join("")}</div>
+    <div id="i-grups">${G.map((g, gi) => (gi ? `<div class="uneix"><button class="btn petit fantasma" data-uneix="${g.ini}" title="Que aquest grup i l'anterior siguin una sola carpeta">${ico("uneix")}Ajuntar amb l'anterior</button></div>` : "") + htmlGrup(g)).join("")}</div>
     ${r.amb_copia.length ? `<div class="targeta mt2" id="i-amb"><h2>Ja en tens còpia <span class="etiqueta ok">${num(r.n_amb)}</span></h2>
       <div class="ja-copia">${r.amb_copia.map((x) => `<div class="fila-c">${x.mini ? `<img class="mini-foto" style="width:60px;height:40px;border-radius:5px;object-fit:cover" src="${h(x.mini)}" alt="">` : `<span></span>`}
         <div><b>${h(x.carpeta)}</b><div class="apagat petit">${h(x.text)}${x.sense_classificar ? " · sense classificar" : ""}</div></div>
@@ -162,10 +194,10 @@ function pintaCosImportar() {
 function htmlGrup(g) {
   const I = S.imp, r = I.r, k = g.k, a = I.accio[k], fet = I.fets[k];
   const fotos = g.fotos, mostra = fotos.slice(0, 6);
-  const dies = g.dies.map((i, j) => {
-    const d = r.dies[i];
-    return (j ? `<div class="tall"><button data-talla="${i}" title="Partir aquí: dues carpetes">${ico("tisores")}</button></div>` : "") +
-      `<div class="dia"><b>${d.setmana} ${dataCurta(d.dia)}</b><small>${d.n_foto} fotos${d.n_video ? ` · ${d.n_video} vídeos` : ""} · ${d.hores[0]}–${d.hores[1]}</small></div>`;
+  const dies = g.blocs.map((b, j) => {
+    const d = r.dies[b.di], mateix = j && g.blocs[j - 1].di === b.di;
+    return (j ? `<div class="tall ${mateix ? "sessio" : ""}"><button data-talla="${b.ini}" title="${mateix ? `Partir el dia aquí: dues carpetes (${textPausa(b.pausa)} sense fotos)` : "Partir aquí: dues carpetes"}">${ico("tisores")}</button></div>` : "") +
+      `<div class="dia ${b.part ? "part" : ""}"><b>${d.setmana} ${dataCurta(d.dia)}${b.part ? ` · ${b.hores[0]}` : ""}</b><small>${plural(b.n_foto, "foto")}${b.n_video ? ` · ${plural(b.n_video, "vídeo")}` : ""} · ${b.hores[0]}–${b.hores[1]}</small></div>`;
   }).join("");
   const exclosos = g.tots.length - g.fitxers.length;
   const nomCarpeta = a === "nova" ? (I.noms[k] || "").trim() : a === "afegir" ? I.desti[k] : a === "sense_classificar" ? r.sense_classificar : "";
@@ -188,7 +220,7 @@ function htmlGrup(g) {
         <div class="desti">
           <div class="segment">${[["nova", "carpeta-nova", "Carpeta nova"], ["afegir", "carpeta", "Afegir a una que tens"], ["sense_classificar", "imatge", "Sense classificar"], ["ignora", "amaga", "No importar"]]
             .map(([v, ic, t]) => `<button data-accio="${k}:${v}" class="${a === v ? "on" : ""}">${ico(ic)}${t}</button>`).join("")}</div>
-          ${a === "nova" ? `<label class="nom-carpeta"><span>${h(nomDe(r.biblioteca))}${sep()}</span><input type="text" data-nom="${k}" value="${h(I.noms[k] || "")}" placeholder="2026-12 Lloc" spellcheck="false"></label>` : ""}
+          ${a === "nova" ? `<label class="nom-carpeta"><span>${h(nomDe(r.biblioteca))}${sep()}</span><input type="text" data-nom="${k}" value="${h(I.noms[k] || "")}" placeholder="2026-12-05 Lloc" spellcheck="false"></label>` : ""}
           ${a === "afegir" ? `<select data-desti="${k}"><option value="">Tria la carpeta…</option>${r.carpetes.map((x) => `<option ${x === I.desti[k] ? "selected" : ""}>${h(x)}</option>`).join("")}</select>` : ""}
           ${arbre}
         </div>
@@ -258,8 +290,19 @@ function galeriaGrup(k) {
       pinta();
     },
     resum: () => `${num(fotos.filter((x) => I.fora.has(x.path)).length)} fora`,
+    // una segona sessio el mateix dia: nova carpeta a partir d'aquesta foto
+    extra: {
+      html: (x) => (I.F.findIndex((y) => y.path === x.path) > g.ini ? `<button class="btn" id="vs-extra" title="Les fotos d'abans d'aquesta en una carpeta, i aquesta i les següents en una altra">${ico("tisores")}Nova carpeta des d'aquí</button>` : ""),
+      fes: (x) => {
+        const j = I.F.findIndex((y) => y.path === x.path);
+        if (j <= g.ini) return;
+        I.punts.add(j); I.talls.add(j);
+        V.marca = null; tancaVisor(); tancaModal(); pintaCosImportar();
+        toast(`Partit a les ${h(x.hora)}: ara són dues carpetes.`, "ok");
+      },
+    },
   };
-  const m = modal(`<div class="fila mb"><div><h2 style="margin:0">${h(g.text)}</h2><div class="suau petit">Clica una foto per veure-la en gran. Amb la <b>X</b> la deixes fora: no s'importa (ni el seu RAW).</div></div><span class="espai"></span>
+  const m = modal(`<div class="fila mb"><div><h2 style="margin:0">${h(g.text)}</h2><div class="suau petit">Clica una foto per veure-la en gran. Amb la <b>X</b> la deixes fora: no s'importa (ni el seu RAW).<br>Dues sessions el mateix dia? Obre la primera foto de la segona i clica <b>Nova carpeta des d'aquí</b>.</div></div><span class="espai"></span>
     <button class="btn" id="gg-ok">${ico("check")}Fet</button></div><div id="gg"></div>`, { ample: true });
   const pinta = () => {
     $("#gg", m).innerHTML = `<div class="contactes">${fotos.map((x, i) => htmlFoto(x, i, { marca: "treu", marcada: I.fora.has(x.path) })).join("")}</div>

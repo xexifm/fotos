@@ -31,7 +31,11 @@ triades es posen a la carpeta amb el logo. L'original sempre es queda a `TOTES`.
 2. **Importar.** Et diu quantes fotos de la targeta ja tens copiades (i on) i, de les
    que no, et proposa carpetes per dies: els dies seguits són el mateix viatge.
    - Amb les **tisores** parteixes un grup en dos; amb **Ajuntar amb l'anterior**, els ajuntes.
-   - Posa-li el nom (`2026-12 Andorra`). Si els dies cauen dins d'una carpeta que ja
+   - **Dues sessions el mateix dia**: si dins un dia passa més d'una hora sense fotos, hi
+     surten unes tisores ambre per partir-lo. Si no, a **Veure les fotos** obre la primera
+     foto de la segona sessió i clica **Nova carpeta des d'aquí**.
+   - Posa-li el nom (`2026-12-05 Andorra`: el nom ja porta el primer dia, perquè quedin
+     ben ordenades encara que n'hi hagi moltes el mateix mes). Si els dies cauen dins d'una carpeta que ja
      tens, et proposa **afegir-les-hi**.
    - **Veure les fotos**: les veus totes; amb la **X** en deixes fora alguna (i el seu RAW).
    - També pots enviar-les a **Sense classificar** o dir que **no les importi** (no te
@@ -40,10 +44,12 @@ triades es posen a la carpeta amb el logo. L'original sempre es queda a `TOTES`.
      De la targeta no s'esborra res.
 3. **Fer la tria.** A *Carpetes* (filtre **Per triar**) obres el viatge. A la pestanya
    `TOTES`, les il·luminades són les que van a la carpeta i les fosques les que no.
+   Al visor la foto es veu sempre igual: si és a la carpeta, el voltant es posa **verd**.
    **Mirar-les una per una** (o **Continuar on ho havies deixat**) obre el visor:
    - **X** (o Espai): la poses o la treus. **Ctrl+Z**: desfer.
-   - **Z** o clic a la foto: zoom a mida real, per mirar si està enfocada (arrossega per
-     moure't). Passant de foto, el zoom es queda al mateix lloc.
+   - **Z** o clic a la foto: zoom a mida real, per mirar si està enfocada. Amb la **roda**
+     del ratolí (o **+** i **-**) en poses més o menys; arrossega per moure't, un clic surt.
+     Passant de foto, el zoom es queda al mateix lloc.
    - **C**: si la foto és d'una ràfega (fotos fetes amb menys de 2 s), les veus totes una
      al costat de l'altra; amb **1, 2, 3…** tries quines.
    - Filtres: només les de la carpeta, les de fora, les que encara no has mirat o les canviades.
