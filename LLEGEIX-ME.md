@@ -41,7 +41,8 @@ triades es posen a la carpeta amb el logo. L'original sempre es queda a `TOTES`.
    - També pots enviar-les a **Sense classificar** o dir que **no les importi** (no te
      les tornarà a proposar).
    - **Crear la carpeta** (o **Fer-les totes**): copia a `TOTES`, sense logo.
-     De la targeta no s'esborra res.
+     De la targeta no s'esborra res. Si algun fitxer no s'ha pogut copiar, el grup ho diu
+     i el pots **tornar a provar**; si treus la targeta a mitges, s'atura i continua després.
 3. **Fer la tria.** A *Carpetes* (filtre **Per triar**) obres el viatge. A la pestanya
    `TOTES`, les il·luminades són les que van a la carpeta i les fosques les que no.
    Al visor la foto es veu sempre igual: si és a la carpeta, el voltant es posa **verd**.
@@ -56,6 +57,8 @@ triades es posen a la carpeta amb el logo. L'original sempre es queda a `TOTES`.
    Tot són marques (es guarden encara que tanquis el programa): fins que no prems
    **Acceptar la tria** no es toca res. Llavors es posa el logo a les noves i les que
    treus van a la paperera. Te'n penedeixes? Les tornes a marcar.
+   A *Inici* › **Per fer** hi ha les tries sense acabar i les carpetes que encara no has triat.
+   (Els RAW sense JPG encara no es poden veure ni triar: la carpeta et diu quants n'hi ha.)
 4. **Compartir** (dins la carpeta): una còpia en petit de les triades (2048 px per
    defecte, o en un .zip) a `Imatges\Fotos per compartir`, per enviar-les.
 
@@ -64,7 +67,7 @@ triades es posen a la carpeta amb el logo. L'original sempre es queda a `TOTES`.
 Les carpetes noves ja porten el primer dia (`2026-12-05 Andorra`). Les d'abans
 (`2026-09 Catalunya nord`) les pots canviar a *Carpetes* › **Posar-hi el dia**: et diu com
 quedaria cadascuna (el dia de la primera foto d'aquell mes), pots canviar el nom o desmarcar-ne
-alguna, i en acceptar només canvia el nom de la carpeta. A la còpia de seguretat es fa el
+alguna (també hi és a Configuració › Estructura), i en acceptar només canvia el nom de la carpeta. A la còpia de seguretat es fa el
 mateix (si el disc no hi és, a la propera còpia), perquè no hi quedin repetides.
 
 ## Còpia de seguretat

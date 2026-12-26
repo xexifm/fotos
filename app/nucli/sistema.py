@@ -59,6 +59,8 @@ def mostra_a_explorador(path):
 
 def a_la_paperera(path):
     """Envia un fitxer (o carpeta) a la paperera de Windows: es pot recuperar.
+       Si no hi cabes o estigues desactivada, el Windows ho pregunta abans d'esborrar-la
+       de debo (FOF_WANTNUKEWARNING): si dius que no, es queda on era.
        Fora de Windows (proves), el mou a <dades>/paperera."""
     if not os.path.exists(path):
         return
@@ -70,9 +72,9 @@ def a_la_paperera(path):
             _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
                         ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
                         ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
-        FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 4, 0x10, 0x40, 0x400
+        FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_WANTNUKEWARNING = 3, 4, 0x10, 0x40, 0x400, 0x4000
         op = SHFILEOPSTRUCTW(None, FO_DELETE, os.path.abspath(path) + "\0", None,
-                             FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI, False, None, None)
+                             FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI | FOF_WANTNUKEWARNING, False, None, None)
         r = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
         if r != 0 and os.path.exists(path):
             raise OSError("no he pogut enviar %s a la paperera (codi %s)" % (os.path.basename(path), r))
@@ -104,11 +106,11 @@ def a_la_paperera_varies(paths):
         _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_wchar_p),
                     ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
                     ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
-    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 3, 4, 0x10, 0x40, 0x400
+    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_WANTNUKEWARNING = 3, 4, 0x10, 0x40, 0x400, 0x4000
     llista = "\0".join(os.path.abspath(p) for p in paths) + "\0\0"     # acabada amb doble nul
     buf = ctypes.create_unicode_buffer(llista, len(llista))
     op = SHFILEOPSTRUCTW(None, FO_DELETE, ctypes.cast(buf, ctypes.c_wchar_p), None,
-                         FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI, False, None, None)
+                         FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI | FOF_WANTNUKEWARNING, False, None, None)
     ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
     return [p for p in paths if not os.path.exists(p)]
 

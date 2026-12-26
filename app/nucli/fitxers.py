@@ -13,6 +13,7 @@ Llegir carpetes de fotos: la targeta (o qualsevol font) i la biblioteca.
 """
 import datetime as dt
 import os
+import re
 import threading
 
 from . import config
@@ -169,9 +170,15 @@ def dia_de(data, tall=6):
 # ---------------------------------------------------------------------------
 #  Biblioteca
 # ---------------------------------------------------------------------------
+# "DSC_0001_2.JPG": copiada amb un altre nom perque ja n'hi havia una de diferent que es
+# deia igual (importar.copia_segura). El DSC_0001 de la camera no hi entra (4 xifres).
+_RE_ALTRE_NOM = re.compile(r"^(.+)_([2-9]|[1-9]\d{1,2})$")
+
+
 def index_biblioteca(c=None, f=None):
     """Que hi ha a la biblioteca: {clau: [ruta relativa, ...]} i, per a cada
-       carpeta de primer nivell, els seus fitxers."""
+       carpeta de primer nivell, els seus fitxers. Les que es van copiar amb un altre
+       nom (NOM_2) tambe compten amb el nom que tenen a la targeta."""
     c = c or config.carrega()
     arrel = config.biblioteca(c)
     if not arrel or not os.path.isdir(arrel):
@@ -181,6 +188,10 @@ def index_biblioteca(c=None, f=None):
     per_carpeta = {}
     for x in fitxers:
         claus.setdefault(clau(x["nom"], x["mida"]), []).append(x["rel"])
+        base, ext = os.path.splitext(x["nom"])
+        m = _RE_ALTRE_NOM.match(base)
+        if m:
+            claus.setdefault(clau(m.group(1) + ext, x["mida"]), []).append(x["rel"])
         parts = x["rel"].split(os.sep)
         top = parts[0] if len(parts) > 1 else ""
         per_carpeta.setdefault(top, []).append(x)

@@ -15,6 +15,7 @@ IMPORTAR: de la targeta (o qualsevol font) a la biblioteca.
    No esborra ni toca res de la targeta.
 """
 import datetime as dt
+import errno
 import os
 import re
 import shutil
@@ -181,7 +182,8 @@ def analitza(f, fonts=None):
     # tambe les carpetes buides (encara sense fotos)
     try:
         for e in os.scandir(idx["arrel"]):
-            if e.is_dir() and e.name not in carpetes and e.name != sc and not config.coincideix(e.name, (c["carpetes"].get("ignora") or []) + no_tocar):
+            if e.is_dir() and e.name not in carpetes and e.name != sc and not e.name.startswith(("$", ".")) \
+                    and e.name != "System Volume Information" and not config.coincideix(e.name, (c["carpetes"].get("ignora") or []) + no_tocar):
                 carpetes.append(e.name)
     except OSError:
         pass
@@ -225,13 +227,39 @@ def copia_segura(origen, carpeta, nom=None):
         com = "renomenat"
     os.makedirs(carpeta, exist_ok=True)
     tmp = desti + ".part"
-    shutil.copyfile(origen, tmp)
-    shutil.copystat(origen, tmp)
-    if os.path.getsize(tmp) != mida:
-        os.remove(tmp)
-        raise OSError("la copia de %s no ha quedat sencera" % nom)
-    os.replace(tmp, desti)
+    try:
+        shutil.copyfile(origen, tmp)
+        shutil.copystat(origen, tmp)
+        if os.path.getsize(tmp) != mida:
+            raise OSError("la copia de %s no ha quedat sencera" % nom)
+        os.replace(tmp, desti)
+    except BaseException:
+        treu_fitxer(tmp)                       # que no quedi res a mitges
+        raise
     return desti, com
+
+
+def treu_fitxer(p):
+    try:
+        os.remove(p)
+    except OSError:
+        pass
+
+
+def disc_ple(e):
+    return isinstance(e, OSError) and (e.errno == errno.ENOSPC or getattr(e, "winerror", None) in (39, 112))
+
+
+def _val_la_pena_seguir(e, origen, bib):
+    """Un error amb una foto no atura la resta; si s'ha tret la targeta, s'ha desconnectat el
+       disc o no hi cap res mes, si (si no, sortiria "fet" amb un error per foto)."""
+    if disc_ple(e):
+        raise RuntimeError("El disc de la biblioteca es ple: no hi caben mes fotos. Fes-hi lloc i torna-ho a fer: "
+                           "continuara on s'ha quedat.")
+    if not os.path.isdir(bib):
+        raise RuntimeError("S'ha desconnectat el disc de la biblioteca (%s)." % bib)
+    if not os.path.isdir(os.path.dirname(origen)):
+        raise RuntimeError("S'ha tret la targeta a mitges. Torna-la a posar i torna-ho a fer: continuara on s'ha quedat.")
 
 
 def _filtra(fx, c):
@@ -264,6 +292,8 @@ def importa(f, grups, opcions=None):
             err = fitxers.nom_valid(g.get("nom"))
             if err:
                 raise RuntimeError("%s (%s)" % (err, g.get("nom") or "sense nom"))
+        if g.get("accio") == "afegir" and not os.path.isdir(os.path.join(bib, g["nom"].strip())):
+            raise RuntimeError("No trobo la carpeta %s (li has canviat el nom?). Torna a mirar la targeta i tria-la." % g["nom"])
         if g.get("logo") and g.get("accio") != "sense_classificar":
             marca.logo(m["fitxer"])
     fetes = []
@@ -289,7 +319,7 @@ def importa(f, grups, opcions=None):
         f.say("")
         f.say("== %s  (%d fitxers)%s" % (nom, len(fx), "  [ja existia: hi afegeixo]" if ja_hi_era and g.get("accio") == "nova" else ""))
         os.makedirs(dir_totes, exist_ok=True)
-        R = {"nom": nom, "path": desti, "copiats": 0, "ja_hi_eren": 0, "renomenats": [], "logo": 0, "logo_ja": 0,
+        R = {"k": g.get("k") or "", "nom": nom, "path": desti, "copiats": 0, "ja_hi_eren": 0, "renomenats": [], "logo": 0, "logo_ja": 0,
              "errors": [], "accio": g.get("accio"), "mini": ""}
         copiats = []
         for p in fx:
@@ -299,6 +329,7 @@ def importa(f, grups, opcions=None):
             try:
                 d, com = copia_segura(p, dir_totes)
             except Exception as e:
+                _val_la_pena_seguir(e, p, bib)
                 R["errors"].append([os.path.basename(p), str(e)])
                 f.say("   !! %s: %s" % (os.path.basename(p), e))
                 continue
@@ -341,14 +372,14 @@ def importa(f, grups, opcions=None):
 #  Ignorar (que no te les torni a proposar)
 # ---------------------------------------------------------------------------
 def ignora(claus, treu=False):
-    c = config.carrega()
-    act = list(c.get("ignorades") or [])
-    if treu:
-        act = [k for k in act if k not in set(claus)] if claus else []
-    else:
-        act += [k for k in claus if k not in act]
-    c["ignorades"] = act
-    config.desa(c)
+    with config._bloq:
+        act = list(config.carrega().get("ignorades") or [])
+        if treu:
+            act = [k for k in act if k not in set(claus)] if claus else []
+        else:
+            ja = set(act)
+            act += [k for k in claus if k not in ja]
+        config.actualitza({"ignorades": act})
     return len(act)
 
 

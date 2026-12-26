@@ -145,6 +145,12 @@ class Api:
         except Exception:
             return None
 
+    def tries_a_mitges(self):
+        try:
+            return carpetes.tries_a_mitges()
+        except Exception:
+            return {}
+
     def tria_llegeix(self, nom):
         return carpetes.llegeix_tria(nom)
 
@@ -191,15 +197,17 @@ class Api:
                 llocs.append(os.path.join(d, c["estructura"].get("totes") or "TOTES"))
                 llocs.append(d)
         for d in llocs:
-            for dp, _dn, fn in os.walk(d):
-                for n in sorted(fn):
-                    if os.path.splitext(n)[1].lower() in config.EXT_FOTO and not os.path.splitext(n)[0].lower().endswith(sufix or "\0"):
-                        p = os.path.join(dp, n)
+            # la primera foto que hi hagi (a la targeta son a subcarpetes: DCIM\\100D3300)
+            for i, (dp, dn, fn) in enumerate(os.walk(d)):
+                dn.sort()
+                n = next((n for n in sorted(fn) if os.path.splitext(n)[1].lower() in config.EXT_FOTO
+                          and not os.path.splitext(n)[0].lower().endswith(sufix or "\0")), "")
+                if n:
+                    p = os.path.join(dp, n)
+                    if p not in [x["path"] for x in out]:
                         out.append({"path": p, "nom": n, "mini": miniatures.url(p)})
-                        break
-                if len(out) >= 8:
+                if n or i >= 12:
                     break
-                break
             if len(out) >= 8:
                 break
         return out
@@ -274,13 +282,13 @@ class Api:
         return sistema.canvis_nous()
 
     def actualitza(self, atura=False):
-        if GESTOR.ocupat() or GESTOR.cua:
+        vives = GESTOR.en_marxa()
+        if vives or GESTOR.cua:
             if not atura:
-                f = GESTOR.actual
-                return {"ok": False, "ocupat": f.titol if f and f.estat == "corrent" else "la cua de feines",
+                return {"ok": False, "ocupat": " i ".join(f.titol for f in vives) or "la cua de feines",
                         "error": "Hi ha una feina en marxa."}
             GESTOR.atura_tot()
-            if GESTOR.ocupat():
+            if GESTOR.en_marxa():
                 return {"ok": False, "error": "La feina no s'ha aturat a temps. Torna-ho a provar d'aqui a uns segons."}
         if not sistema.llanca_actualitzador():
             return {"ok": False, "error": "No trobo l'Actualitzar.bat (nomes funciona a Windows)."}
@@ -312,8 +320,13 @@ class Api:
         except Exception:
             pass
 
-    def novetats(self):
-        """Cada segon i mig: missatges d'altres instancies i si ha entrat o sortit una targeta."""
+    def novetats(self, mira_biblioteca=False):
+        """Cada segon i mig: missatges d'altres instancies i si ha entrat o sortit una targeta.
+           mira_biblioteca: nomes quan no hi era (per saber si s'ha connectat el disc)."""
         with self._bloq:
             m, self._missatges = self._missatges, []
-        return {"missatges": m, "targetes": config.targetes()}
+        return {"missatges": m, "targetes": config.targetes(), "biblioteca_hi_es": self._mira_biblioteca() if mira_biblioteca else None}
+
+    def _mira_biblioteca(self):
+        b = config.biblioteca()
+        return bool(b) and os.path.isdir(b)

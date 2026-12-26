@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-from . import config, fitxers
+from . import config, fitxers, importar
 from .feines import escriu_report
 
 
@@ -129,10 +129,16 @@ def exporta(f, nom, costat=None, qualitat=None, zip=None, carpeta=None):
             for d in fetes:
                 z.write(d, os.path.join(nom, os.path.basename(d)))
         os.replace(zp + ".part", zp)
+    # d'una altra vegada, que ara ja no son a la tria: no s'esborren, pero es diu
+    ara = {os.path.normcase(d) for d in fetes} | {os.path.normcase(os.path.join(desti, os.path.splitext(n)[0] + ".jpg")) for n, _e in errs}
+    velles = [x.name for x in os.scandir(desti) if x.is_file() and x.name.lower().endswith(".jpg")
+              and os.path.normcase(x.path) not in ara and (not sufix or fitxers.es_amb_logo(x.name, sufix))]
+    if velles:
+        f.say("   Compte: a la carpeta n'hi ha %d d'una altra vegada que ja no son a la tria: %s" % (len(velles), ", ".join(sorted(velles)[:20])))
     mida = sum(os.path.getsize(d) for d in fetes if os.path.exists(d))
     f.say("OK %d fotos (%.1f MB)%s" % (len(fetes), mida / 1e6, (" i %s" % zp) if zp else ""))
     return {"nom": nom, "desti": desti, "zip": zp, "n": len(fetes), "mida": mida, "errors": errs,
-            "costat": costat}
+            "costat": costat, "velles": len(velles)}
 
 
 # ---------------------------------------------------------------------------
@@ -192,6 +198,16 @@ def _recorre_tot(arrel, ignora):
     return out
 
 
+def _versio_lliure(v):
+    """Si avui ja se n'havia guardat una versio, amb un altre nom (mai s'esborra cap)."""
+    base, ext = os.path.splitext(v)
+    i = 2
+    while os.path.exists(v):
+        v = "%s (%d)%s" % (base, i, ext)
+        i += 1
+    return v
+
+
 def copia_seguretat(f, desti=None):
     if not _una_copia.acquire(blocking=False):
         raise RuntimeError("Ja hi ha una copia de seguretat en marxa.")
@@ -240,7 +256,7 @@ def _copia(f, desti=None):
             raise RuntimeError("Al disc de la copia hi ha %.1f GB lliures i en calen %.1f." % (lliure / 1e9, cal / 1e9))
     fet = 0
     t0 = time.time()
-    copiats, versions, errs = 0, 0, []
+    copiats, versions, tretes, errs = 0, 0, 0, []
     for rel, mida, com in feina:
         f.comprova()
         o = os.path.join(bib, rel)
@@ -251,33 +267,47 @@ def _copia(f, desti=None):
         f.progres(fet, cal, "Copiant %s%s" % (rel, ("  (falten %d min)" % (resta // 60 + 1)) if resta else ""))
         try:
             os.makedirs(os.path.dirname(d), exist_ok=True)
-            if com == "canviat" and os.path.exists(d):
-                v = os.path.join(desti, VERSIONS, dt.date.today().isoformat(), rel)
-                os.makedirs(os.path.dirname(v), exist_ok=True)
-                os.replace(d, v)
-                versions += 1
             tmp = d + ".part"
-            shutil.copyfile(o, tmp)
-            shutil.copystat(o, tmp)
-            if os.path.getsize(tmp) != os.path.getsize(o):
-                os.remove(tmp)
-                raise OSError("la copia no ha quedat sencera")
-            os.replace(tmp, d)
+            try:
+                shutil.copyfile(o, tmp)
+                shutil.copystat(o, tmp)
+                if os.path.getsize(tmp) != os.path.getsize(o):
+                    raise OSError("la copia no ha quedat sencera")
+                # la versio d'abans nomes s'aparta quan la nova ja hi es, sencera
+                if com == "canviat" and os.path.exists(d):
+                    v = _versio_lliure(os.path.join(desti, VERSIONS, dt.date.today().isoformat(), rel))
+                    os.makedirs(os.path.dirname(v), exist_ok=True)
+                    os.replace(d, v)
+                    versions += 1
+                os.replace(tmp, d)
+            except BaseException:
+                importar.treu_fitxer(tmp)
+                raise
             copiats += 1
         except Exception as e:
+            if not os.path.isdir(bib):
+                raise RuntimeError("S'ha desconnectat el disc de la biblioteca (%s). El que ja s'ha copiat es queda." % bib)
+            if not os.path.isdir(pare):
+                raise RuntimeError("S'ha desconnectat el disc de la copia (%s). El que ja s'ha copiat es queda." % pare)
+            if importar.disc_ple(e):
+                raise RuntimeError("El disc de la copia es ple. El que ja s'ha copiat es queda.")
+            if not os.path.exists(o):          # treta o moguda mentre es feia la copia (la tria va alhora)
+                tretes += 1
+                fet += mida
+                continue
             errs.append((rel, str(e)))
             f.say("   !! %s: %s" % (rel, e))
         fet += mida
     # el que hi ha a la copia i ja no a la biblioteca (no s'esborra: nomes es diu)
     a_la_copia = {x[0].lower() for x in _recorre_tot(desti, ignora)} if os.path.isdir(desti) else set()
     nomes_copia = len(a_la_copia - {x[0].lower() for x in tots})
-    c = config.carrega()
-    c["copia"]["desti"] = desti
+    # nomes el que es de la copia: mentrestant (hores) pots haver canviat altres coses a Configuracio
+    k = {"desti": desti, "n": len(tots), "mida": sum(x[1] for x in tots)}
     if not errs:
-        c["copia"]["ultima"] = dt.datetime.now().replace(microsecond=0).isoformat()
-    c["copia"]["n"] = len(tots)
-    c["copia"]["mida"] = sum(x[1] for x in tots)
-    config.desa(c)
+        k["ultima"] = dt.datetime.now().replace(microsecond=0).isoformat()
+    config.actualitza({"copia": k})
+    if tretes:
+        f.say("   %d fitxers ja no hi eren quan els anava a copiar (tretes o mogudes mentrestant)" % tretes)
     seg = int(time.time() - t0)
     f.say("OK %d copiats, %d versions anteriors guardades, %d errors" % (copiats, versions, len(errs)))
     escriu_report(f, "Copia de seguretat", [
@@ -295,11 +325,10 @@ def _copia(f, desti=None):
 #  queden apuntades (config copia.renoms) per a la propera copia.
 # ---------------------------------------------------------------------------
 def apunta_renoms(parells):
-    c = config.carrega()
-    pend = [list(x) for x in (c["copia"].get("renoms") or [])]
-    pend.extend([list(x) for x in parells])
-    c["copia"]["renoms"] = pend
-    config.desa(c)
+    with config._bloq:
+        pend = [list(x) for x in (config.carrega()["copia"].get("renoms") or [])]
+        pend.extend([list(x) for x in parells])
+        c = config.actualitza({"copia": {"renoms": pend}})
     desti = (c["copia"].get("desti") or "").strip()
     if desti and os.path.isdir(desti):
         try:
@@ -331,7 +360,5 @@ def aplica_renoms(desti, f=None):
             queden.append([de, a])
             if f:
                 f.say("   !! a la copia no puc reanomenar %s: %s" % (de, e))
-    c = config.carrega()
-    c["copia"]["renoms"] = queden
-    config.desa(c)
+    config.actualitza({"copia": {"renoms": queden}})
     return fets

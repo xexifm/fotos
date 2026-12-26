@@ -70,7 +70,9 @@ function preparaImp(r) {
   r.dies.forEach((d, i) => d.fitxers.forEach((x) => F.push({ ...x, di: i })));
   const iniDia = [];
   r.dies.forEach((d, i) => iniDia.push(i ? iniDia[i - 1] + r.dies[i - 1].fitxers.length : 0));
-  const I = { r, F, iniDia, punts: new Set(), talls: new Set(), noms: {}, accio: {}, desti: {}, fora: new Set(), fets: {}, vist: new Set() };
+  const I = { r, F, iniDia, punts: new Set(), talls: new Set(), noms: {}, accio: {}, desti: {}, fora: new Set(), fets: {}, vist: new Set(),
+    id: "a" + Date.now(),       // cada analisi te el seu: una feina d'una altra no marca grups d'aquesta
+    fent: new Set() };          // els que s'estan copiant ara
   r.grups.forEach((g) => { if (g.dies[0] > 0) I.talls.add(iniDia[g.dies[0]]); });
   S.imp = I;
 }
@@ -96,6 +98,47 @@ function blocsImp() {
 }
 const textPausa = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h${Math.round((s % 3600) / 60) ? ` ${Math.round((s % 3600) / 60)} min` : ""}` : `${Math.round(s / 60)} min`);
 
+/* Un grup que ja s'ha copiat (o s'esta copiant) queda tancat: ni es parteix ni s'ajunta amb
+   cap altre (si no, un de pendent semblaria copiat). */
+const tancat = (k) => !!S.imp.fets[k] || S.imp.fent.has(k);
+const nomGrup = (g) => { const I = S.imp, a = I.accio[g.k]; return a === "nova" ? (I.noms[g.k] || "").trim() : a === "afegir" ? I.desti[g.k] || "" : a === "sense_classificar" ? I.r.sense_classificar : ""; };
+
+/* Els grups que una feina ha acabat (tambe la que continua despres d'una pausa) */
+function posaFets(r) {
+  const I = S.imp;
+  if (!I) return;
+  let canvi = false;
+  for (const f of r.fetes || []) {
+    const [id, k] = String(f.k || "").split(":");
+    if (id !== I.id || !k || I.fets[k]) continue;
+    I.fets[k] = f; I.fent.delete(k); canvi = true;
+    const n = (f.copiats || 0) + (f.ja_hi_eren || 0);
+    I.r.n_sense -= n; I.r.n_amb += n;
+    if (f.accio !== "sense_classificar" && !I.r.carpetes.some((x) => x.toLowerCase() === f.nom.toLowerCase())) I.r.carpetes.unshift(f.nom);
+  }
+  if (canvi) { actualitzaXips(); if (S.vista === "importar") repintaImportar(); }
+}
+/* Els que tenen fotos que no s'han pogut copiar: es repeteix (les que ja hi son no es tornen a copiar) */
+function repeteixGrup(k) {
+  const I = S.imp, f = I.fets[k], n = (f.copiats || 0) + (f.ja_hi_eren || 0);
+  I.r.n_sense += n; I.r.n_amb -= n;
+  if (f.accio !== "sense_classificar") { I.accio[k] = "afegir"; I.desti[k] = f.nom; }
+  delete I.fets[k];
+  fesGrups([k]);
+}
+/* Una carpeta de la biblioteca ha canviat de nom (Carpetes): aqui tambe */
+function canviaNomImp(vell, nou) {
+  const I = S.imp;
+  if (!I) return;
+  const c = (x) => (x === vell ? nou : x);
+  I.r.carpetes = I.r.carpetes.map(c);
+  I.r.grups.forEach((g) => { g.carpeta = c(g.carpeta); });
+  I.r.amb_copia.forEach((x) => { x.carpeta = c(x.carpeta); });
+  for (const k of Object.keys(I.desti)) I.desti[k] = c(I.desti[k]);
+  for (const f of Object.values(I.fets)) if (f.nom === vell) { f.nom = nou; f.path = uneix(I.r.biblioteca, nou); }
+}
+function repintaImportar() { const y = vista().scrollTop; pintaCosImportar(); vista().scrollTop = y; }
+
 /* Els grups d'ara (segons on hi ha talls) amb els seus valors */
 function grupsImp() {
   const I = S.imp, d = I.r.dies, F = I.F, out = [], B = blocsImp();
@@ -117,7 +160,9 @@ function grupsImp() {
     }
     g.suggerida = prop.carpeta || (I.r.grups.find((x) => x.dies.includes(di0)) || {}).carpeta || "";
     g.tots = F.slice(g.ini, g.fi);
-    g.fitxers = g.tots.filter((x) => !I.fora.has(x.path));
+    g.triats = g.tots.filter((x) => !I.fora.has(x.path));
+    // els que es copiaran de debo (si has dit que els RAW o els videos no, no hi compten)
+    g.fitxers = g.triats.filter((x) => (x.tipus !== "raw" || I.r.opcions.raw) && (x.tipus !== "video" || I.r.opcions.videos));
     g.fotos = g.fitxers.filter((x) => x.tipus === "foto" || x.tipus === "imatge");
     g.n_raw = g.fitxers.filter((x) => x.tipus === "raw").length;
     g.n_video = g.fitxers.filter((x) => x.tipus === "video").length;
@@ -125,6 +170,9 @@ function grupsImp() {
     // nomes un tros del dia (una de dues sessions): amb les hores
     if (g.dies.length === 1 && g.blocs.length < B.filter((b) => b.di === di0).length) g.text += ` · ${g.tots[0].hora}–${g.tots[g.tots.length - 1].hora}`;
   }
+  // dos grups amb el mateix nom: van a parar a la mateixa carpeta (es diu)
+  const vius = out.filter((g) => !I.fets[g.k] && ["nova", "afegir"].includes(I.accio[g.k]) && nomGrup(g));
+  for (const g of vius) g.ajunta = vius.some((x) => x !== g && nomGrup(x).toLowerCase() === nomGrup(g).toLowerCase());
   return out;
 }
 function textDies(a, b) {
@@ -147,6 +195,7 @@ function errorNom(nom) {
 }
 function accioValida(g) {
   const I = S.imp, a = I.accio[g.k];
+  if (a === "ignora") return !!g.triats.length;
   if (!g.fitxers.length) return false;
   if (a === "nova") return !errorNom(I.noms[g.k]);
   if (a === "afegir") return !!I.desti[g.k];
@@ -164,7 +213,7 @@ function pintaCosImportar() {
     return;
   }
   const I = S.imp, r = I.r, G = grupsImp();
-  const pendents = G.filter((g) => !I.fets[g.k]);
+  const pendents = G.filter((g) => !tancat(g.k));
   const valids = pendents.filter(accioValida);
   const pct = r.total ? (100 * r.n_amb) / r.total : 0;
   c.innerHTML = `
@@ -177,7 +226,7 @@ function pintaCosImportar() {
       <div class="targeta kpi"><div class="etiq">Ignorades</div><div class="valor">${num(r.n_ignorades)}</div><div class="apagat petit">${r.n_ignorades ? `<a href="#" data-cfg="importar">tornar-les a proposar</a>` : "les que dius que no vols"}</div></div>
     </div>
     ${!r.dies.length ? `<div class="ok-caixa mt"><b>${ico("check")} Totes les fotos ${r.fonts.length === 1 ? "de la targeta" : "d'aquí"} tenen còpia.</b> <span class="suau">Ja pots buidar la targeta (millor formatant-la a la càmera).</span></div>` : ""}
-    <div id="i-grups">${G.map((g, gi) => (gi ? `<div class="uneix"><button class="btn petit fantasma" data-uneix="${g.ini}" title="Que aquest grup i l'anterior siguin una sola carpeta">${ico("uneix")}Ajuntar amb l'anterior</button></div>` : "") + htmlGrup(g)).join("")}</div>
+    <div id="i-grups">${G.map((g, gi) => (gi && !tancat(g.k) && !tancat(G[gi - 1].k) ? `<div class="uneix"><button class="btn petit fantasma" data-uneix="${g.ini}" title="Que aquest grup i l'anterior siguin una sola carpeta">${ico("uneix")}Ajuntar amb l'anterior</button></div>` : gi ? `<div class="uneix buit"></div>` : "") + htmlGrup(g)).join("")}</div>
     ${r.amb_copia.length ? `<div class="targeta mt2" id="i-amb"><h2>Ja en tens còpia <span class="etiqueta ok">${num(r.n_amb)}</span></h2>
       <div class="ja-copia">${r.amb_copia.map((x) => `<div class="fila-c">${x.mini ? `<img class="mini-foto" style="width:60px;height:40px;border-radius:5px;object-fit:cover" src="${h(x.mini)}" alt="">` : `<span></span>`}
         <div><b>${h(x.carpeta)}</b><div class="apagat petit">${h(x.text)}${x.sense_classificar ? " · sense classificar" : ""}</div></div>
@@ -192,30 +241,35 @@ function pintaCosImportar() {
 }
 
 function htmlGrup(g) {
-  const I = S.imp, r = I.r, k = g.k, a = I.accio[k], fet = I.fets[k];
+  const I = S.imp, r = I.r, k = g.k, a = I.accio[k], fet = I.fets[k], fent = I.fent.has(k), mal = fet && fet.errors && fet.errors.length;
   const fotos = g.fotos, mostra = fotos.slice(0, 6);
   const dies = g.blocs.map((b, j) => {
     const d = r.dies[b.di], mateix = j && g.blocs[j - 1].di === b.di;
     return (j ? `<div class="tall ${mateix ? "sessio" : ""}"><button data-talla="${b.ini}" title="${mateix ? `Partir el dia aquí: dues carpetes (${textPausa(b.pausa)} sense fotos)` : "Partir aquí: dues carpetes"}">${ico("tisores")}</button></div>` : "") +
       `<div class="dia ${b.part ? "part" : ""}"><b>${d.setmana} ${dataCurta(d.dia)}${b.part ? ` · ${b.hores[0]}` : ""}</b><small>${plural(b.n_foto, "foto")}${b.n_video ? ` · ${plural(b.n_video, "vídeo")}` : ""} · ${b.hores[0]}–${b.hores[1]}</small></div>`;
   }).join("");
-  const exclosos = g.tots.length - g.fitxers.length;
-  const nomCarpeta = a === "nova" ? (I.noms[k] || "").trim() : a === "afegir" ? I.desti[k] : a === "sense_classificar" ? r.sense_classificar : "";
+  const exclosos = g.tots.length - g.triats.length;
+  const nomCarpeta = nomGrup(g);
   const err = a === "nova" ? errorNom(I.noms[k]) : a === "afegir" && !I.desti[k] ? "Tria a quina carpeta." : "";
   const existeix = a === "nova" && r.carpetes.some((x) => x.toLowerCase() === nomCarpeta.toLowerCase());
   const arbre = a === "ignora" ? `<div class="apagat petit">No es copien i no te les tornaré a proposar. Ho pots desfer a Configuració › Importar.</div>`
+    : !g.fitxers.length ? `<div class="arbre-desti"><span class="err">No hi ha res per copiar${g.triats.length ? ": només queden RAW o vídeos, i has dit que no es copiïn (a baix)" : " (ho has deixat tot fora)"}.</span></div>`
     : a === "sense_classificar" ? `<div class="arbre-desti">${h(r.biblioteca)}${sep()}<b>${h(r.sense_classificar)}</b>${sep()}   ${plural(g.fitxers.length, "fitxer")}, sense logo</div>`
-    : `<div class="arbre-desti">${err ? `<span class="err">${h(err)}</span>` : `${h(r.biblioteca)}${sep()}<b>${h(nomCarpeta)}</b>${sep()}   <span class="apagat">la tria amb el logo (la fas després)</span>${existeix ? ` <span style="color:var(--avis)">· ja existeix: s'hi afegeixen</span>` : ""}
+    : `<div class="arbre-desti">${err ? `<span class="err">${h(err)}</span>` : `${h(r.biblioteca)}${sep()}<b>${h(nomCarpeta)}</b>${sep()}   <span class="apagat">la tria amb el logo (la fas després)</span>${existeix ? ` <span style="color:var(--avis)">· ja existeix: s'hi afegeixen</span>` : ""}${g.ajunta ? ` <span style="color:var(--avis)">· s'ajunta amb l'altre grup que va a la mateixa carpeta</span>` : ""}
       <br>└ ${h(r.estructura.totes)}${sep()}   ${plural(fotos.length, "foto")}${g.n_raw && r.opcions.raw ? ` + ${num(g.n_raw)} RAW` : ""}${g.n_video && r.opcions.videos ? ` + ${plural(g.n_video, "vídeo")}` : ""}, sense logo`}</div>`;
-  return `<div class="targeta grup-foto ${fet ? "fet" : ""} ${a === "ignora" ? "ignorat" : ""}" data-k="${k}">
+  return `<div class="targeta grup-foto ${fet && !mal ? "fet" : ""} ${mal ? "fet-mal" : ""} ${fent ? "fent" : ""} ${a === "ignora" ? "ignorat" : ""}" data-k="${k}">
     <div class="gf-cos">
       <div class="gf-mosaic" data-galeria="${k}" title="Veure-les totes">${mostra.map((x) => `<img loading="lazy" src="${h(x.mini)}" alt="">`).join("") || `<div class="buida"></div>`}
         <span class="n-fotos">${plural(fotos.length, "foto")}${exclosos ? ` <span class="apagat">(${num(exclosos)} fora)</span>` : ""}</span></div>
       <div class="gf-dades">
         <div class="gf-tit"><h2>${h(g.text)}</h2><span class="suau">${plural(g.dies.length, "dia")} · ${plural(fotos.length, "foto")}${g.n_raw ? ` · ${num(g.n_raw)} RAW` : ""}${g.n_video ? ` · ${plural(g.n_video, "vídeo")}` : ""}</span>
-          ${g.suggerida && a !== "afegir" && !fet ? `<span class="etiqueta cel" title="Aquests dies cauen dins les dates d'aquesta carpeta">potser de «${h(g.suggerida)}»?</span>` : ""}</div>
+          ${g.suggerida && a !== "afegir" && !fet && !fent ? `<span class="etiqueta cel" title="Aquests dies cauen dins les dates d'aquesta carpeta">potser de «${h(g.suggerida)}»?</span>` : ""}</div>
         <div class="dies">${dies}</div>
-        ${fet ? `<div class="ok-caixa"><b>${ico("check")} Fet:</b> ${h(fet.nom)} <span class="suau">· ${num(fet.copiats)} copiades${fet.logo ? ` · ${num(fet.logo)} amb logo` : ""}${fet.ja_hi_eren ? ` · ${num(fet.ja_hi_eren)} ja hi eren` : ""}${fet.errors && fet.errors.length ? ` · <span style="color:var(--err)">${fet.errors.length} errors</span>` : ""}</span>
+        ${fent ? `<div class="info-caixa fila"><svg class="diafragma petit gira"><use href="#i-diafragma"/></svg><div><b>Copiant a ${h(nomCarpeta)}…</b> <span class="suau">El progrés és a Activitat. No treguis la targeta.</span></div></div>`
+        : mal ? `<div class="avis-caixa"><b>${plural(fet.errors.length, "fitxer")} no s'${fet.errors.length === 1 ? "ha" : "han"} copiat</b> <span class="suau">a ${h(fet.nom)} (${num(fet.copiats + (fet.ja_hi_eren || 0))} sí):</span>
+          <div class="petit suau">${fet.errors.slice(0, 5).map((x) => h(x.join(": "))).join("<br>")}${fet.errors.length > 5 ? "<br>…" : ""}</div>
+          <div class="fila mt"><button class="btn petit prim" data-repeteix="${k}">${ico("refresca")}Tornar-ho a provar</button>${fet.path ? `<button class="btn petit" data-carpeta='${q(fet.path)}'>${ico("carpeta")}Obrir</button>` : ""}</div></div>`
+        : fet ? `<div class="ok-caixa"><b>${ico("check")} Fet:</b> ${h(fet.nom)} <span class="suau">· ${num(fet.copiats)} copiades${fet.logo ? ` · ${num(fet.logo)} amb logo` : ""}${fet.ja_hi_eren ? ` · ${num(fet.ja_hi_eren)} ja hi eren` : ""}</span>
           <div class="fila mt" style="pointer-events:auto">${fet.path ? `<button class="btn petit" data-carpeta='${q(fet.path)}'>${ico("carpeta")}Obrir</button>` : ""}${fet.accio !== "sense_classificar" && fet.accio !== "ignora" ? `<button class="btn petit prim" data-ves='${q(["carpeta", fet.nom])}'>${ico("albums")}Fer la tria</button>` : ""}</div></div>` : `
         <div class="desti">
           <div class="segment">${[["nova", "carpeta-nova", "Carpeta nova"], ["afegir", "carpeta", "Afegir a una que tens"], ["sense_classificar", "imatge", "Sense classificar"], ["ignora", "amaga", "No importar"]]
@@ -231,7 +285,8 @@ function htmlGrup(g) {
 
 function lligaImportar(G) {
   const I = S.imp, c = $("#i-cos");
-  const repinta = () => { const y = vista().scrollTop; pintaCosImportar(); vista().scrollTop = y; };
+  const repinta = repintaImportar;
+  $$("[data-repeteix]", c).forEach((b) => (b.onclick = () => repeteixGrup(b.dataset.repeteix)));
   $$("[data-talla]", c).forEach((b) => (b.onclick = () => { I.talls.add(+b.dataset.talla); repinta(); }));
   $$("[data-uneix]", c).forEach((b) => (b.onclick = () => { I.talls.delete(+b.dataset.uneix); repinta(); }));
   $$("[data-accio]", c).forEach((b) => (b.onclick = () => {
@@ -256,7 +311,7 @@ function lligaImportar(G) {
   $$("[data-desti]", c).forEach((s) => (s.onchange = () => { I.desti[s.dataset.desti] = s.value; repinta(); }));
   $$("[data-galeria]", c).forEach((b) => (b.onclick = () => galeriaGrup(b.dataset.galeria)));
   $$("[data-fes]", c).forEach((b) => (b.onclick = () => fesGrups([b.dataset.fes])));
-  if ($("#i-totes")) $("#i-totes").onclick = () => fesGrups(grupsImp().filter((g) => !I.fets[g.k] && accioValida(g)).map((g) => g.k));
+  if ($("#i-totes")) $("#i-totes").onclick = () => fesGrups(grupsImp().filter((g) => !tancat(g.k) && accioValida(g)).map((g) => g.k));
   if ($("#i-raw")) $("#i-raw").onchange = (e) => { I.r.opcions.raw = e.target.checked; api().desa_config({ importar: { raw: e.target.checked } }); repinta(); };
   if ($("#i-video")) $("#i-video").onchange = (e) => { I.r.opcions.videos = e.target.checked; api().desa_config({ importar: { videos: e.target.checked } }); repinta(); };
   if ($("#i-k-amb")) $("#i-k-amb").onclick = () => $("#i-amb") && $("#i-amb").scrollIntoView({ behavior: "smooth" });
@@ -265,7 +320,7 @@ function lligaImportar(G) {
 function actualitzaBotoTotes() {
   const b = $("#i-totes");
   if (!b) return;
-  const G = grupsImp().filter((g) => !S.imp.fets[g.k]);
+  const G = grupsImp().filter((g) => !tancat(g.k));
   const v = G.filter(accioValida);
   b.disabled = !v.length;
   b.innerHTML = `${ico("carpeta-nova")}${v.length === G.length ? (G.length === 1 ? "Fer-ho" : `Fer-les totes (${G.length})`) : `Fer les que estan a punt (${v.length})`}`;
@@ -279,7 +334,8 @@ function galeriaGrup(k) {
   if (!g) return;
   const fotos = g.tots.filter((x) => x.tipus === "foto" || x.tipus === "imatge");
   const altres = g.tots.filter((x) => x.tipus === "video" || (x.tipus === "raw" && !fotos.some((f) => f.nom.replace(/\.[^.]+$/, "").toUpperCase() === x.nom.replace(/\.[^.]+$/, "").toUpperCase())));
-  const marca = {
+  const nomesMirar = tancat(k);         // ja copiat: aqui ja no hi ha res a canviar
+  const marca = nomesMirar ? null : {
     tipus: "treu",
     es: (x) => I.fora.has(x.path),
     canvia: (x) => {
@@ -302,16 +358,18 @@ function galeriaGrup(k) {
       },
     },
   };
-  const m = modal(`<div class="fila mb"><div><h2 style="margin:0">${h(g.text)}</h2><div class="suau petit">Clica una foto per veure-la en gran. Amb la <b>X</b> la deixes fora: no s'importa (ni el seu RAW).<br>Dues sessions el mateix dia? Obre la primera foto de la segona i clica <b>Nova carpeta des d'aquí</b>.</div></div><span class="espai"></span>
+  const m = modal(`<div class="fila mb"><div><h2 style="margin:0">${h(g.text)}</h2><div class="suau petit">${nomesMirar ? "Aquestes ja estan copiades: la tria la fas a la carpeta." : `Clica una foto per veure-la en gran. Amb la <b>X</b> la deixes fora: no s'importa (ni el seu RAW).<br>Dues sessions el mateix dia? Obre la primera foto de la segona i clica <b>Nova carpeta des d'aquí</b>.`}</div></div><span class="espai"></span>
     <button class="btn" id="gg-ok">${ico("check")}Fet</button></div><div id="gg"></div>`, { ample: true });
   const pinta = () => {
-    $("#gg", m).innerHTML = `<div class="contactes">${fotos.map((x, i) => htmlFoto(x, i, { marca: "treu", marcada: I.fora.has(x.path) })).join("")}</div>
-      ${altres.length ? `<h3 class="mt">També ${altres.length === 1 ? "hi ha" : "hi ha"} ${plural(altres.length, "fitxer")} més</h3><div class="contactes petites">${altres.map((x, i) => htmlFoto({ ...x, mini: "" }, "a" + i, { tipus: x.tipus, marca: "treu", marcada: I.fora.has(x.path) })).join("")}</div>` : ""}`;
+    $("#gg", m).innerHTML = `<div class="contactes">${fotos.map((x, i) => htmlFoto(x, i, { marca: nomesMirar ? "" : "treu", marcada: I.fora.has(x.path) })).join("")}</div>
+      ${altres.length ? `<h3 class="mt">També ${altres.length === 1 ? "hi ha" : "hi ha"} ${plural(altres.length, "fitxer")} més</h3><div class="contactes petites">${altres.map((x, i) => htmlFoto({ ...x, mini: "" }, "a" + i, { tipus: x.tipus, marca: nomesMirar ? "" : "treu", marcada: I.fora.has(x.path) })).join("")}</div>` : ""}`;
     $$("#gg .foto", m).forEach((el) => {
       const i = el.dataset.i, x = String(i).startsWith("a") ? altres[+i.slice(1)] : fotos[+i];
+      const gran = (f) => ({ ...f, gran: f.mini.replace("/m/p/", "/m/g/") });
+      if (nomesMirar) { el.onclick = () => { if (!String(i).startsWith("a")) obreVisor(fotos.map(gran), +i); }; return; }
       el.onclick = (ev) => {
         if (ev.target.closest(".marc") || x.tipus === "raw" || x.tipus === "video") { if (x.tipus === "video" || x.tipus === "raw") { I.fora.has(x.path) ? I.fora.delete(x.path) : I.fora.add(x.path); pinta(); } else marca.canvia(x); return; }
-        obreVisor(fotos.map((f) => ({ ...f, gran: f.mini.replace("/m/p/", "/m/g/") })), +i, { ...marca, enTancar: pinta });
+        obreVisor(fotos.map(gran), +i, { ...marca, enTancar: pinta });
       };
     });
   };
@@ -322,13 +380,14 @@ function galeriaGrup(k) {
 
 /* Crear (o afegir, o copiar a Sense classificar, o ignorar) els grups 'ks' */
 async function fesGrups(ks) {
-  const I = S.imp, G = grupsImp().filter((g) => ks.includes(g.k) && !I.fets[g.k] && accioValida(g));
+  const I = S.imp, G = grupsImp().filter((g) => ks.includes(g.k) && !tancat(g.k) && accioValida(g));
   if (!G.length) return;
   // ignorar: es fa ara mateix
   const ign = G.filter((g) => I.accio[g.k] === "ignora");
   if (ign.length) {
-    await api().ignora(ign.flatMap((g) => g.fitxers.map(claudeFitxer)));
-    ign.forEach((g) => (I.fets[g.k] = { nom: "No importades", accio: "ignora", copiats: 0 }));
+    await api().ignora(ign.flatMap((g) => g.triats.map(claudeFitxer)));
+    ign.forEach((g) => { I.fets[g.k] = { nom: "No importades", accio: "ignora", copiats: 0 }; I.r.n_sense -= g.triats.length; I.r.n_ignorades += g.triats.length; });
+    actualitzaXips();
   }
   const fer = G.filter((g) => I.accio[g.k] !== "ignora");
   if (!fer.length) { pintaCosImportar(); return; }
@@ -338,24 +397,25 @@ async function fesGrups(ks) {
     if (!ok) return;
   }
   const grups = fer.map((g) => ({
-    k: g.k, accio: I.accio[g.k], logo: false,
-    nom: I.accio[g.k] === "nova" ? I.noms[g.k].trim() : I.accio[g.k] === "afegir" ? I.desti[g.k] : I.r.sense_classificar,
+    k: I.id + ":" + g.k, accio: I.accio[g.k], logo: false, nom: nomGrup(g),
     fitxers: g.fitxers.map((x) => x.path),
   }));
   const titol = grups.length === 1 ? (grups[0].accio === "sense_classificar" ? "Copiant a Sense classificar" : `Creant «${grups[0].nom}»`) : `Creant ${grups.length} carpetes`;
-  const posa = (r) => {
-    for (const f of r.fetes || []) {
-      const g = grups.find((x) => x.nom === f.nom || (x.accio === "sense_classificar" && f.accio === "sense_classificar"));
-      if (g && !I.fets[g.k]) I.fets[g.k] = f;
-    }
-    if (S.vista === "importar") pintaCosImportar();
-  };
-  const e = await feina("importa", { grups, opcions: { raw: I.r.opcions.raw, videos: I.r.opcions.videos }, _titol: titol }, { enParcial: posa, silenci: true });
-  if (e && e.resultat) posa(e.resultat);
+  fer.forEach((g) => I.fent.add(g.k));
+  repintaImportar();
+  let e = null;
+  try {
+    e = await feina("importa", { grups, opcions: { raw: I.r.opcions.raw, videos: I.r.opcions.videos }, _titol: titol }, { silenci: true });      // els fets, a posaFets
+  } finally {
+    fer.forEach((g) => I.fent.delete(g.k));
+    if (S.vista === "importar") repintaImportar();
+  }
   if (e && e.resultat) await refrescaCarpeta(...(e.resultat.fetes || []).filter((x) => x.accio !== "ignora").map((x) => x.nom));
   if (e && e.estat === "fet") {
     const fetes = (e.resultat.fetes || []);
     const fe = fetes.filter((x) => x.accio !== "sense_classificar");
-    toast(`<b>${fetes.length === 1 ? "Fet" : `${fetes.length} carpetes fetes`}</b><br><small>${h(fetes.map((x) => x.nom).join(", "))}${fe.length === 1 ? " · clica per fer-hi la tria" : ""}</small>`, "ok", fe.length === 1 ? () => mostra("carpeta", fe[0].nom) : null);
+    const mal = fetes.reduce((a, x) => a + (x.errors || []).length, 0);
+    if (mal) toast(`<b>${plural(mal, "fitxer")} no s'${mal === 1 ? "ha" : "han"} pogut copiar</b><br><small>La resta sí. A Importar ho pots tornar a provar.</small>`, "err", () => mostra("importar"));
+    else toast(`<b>${fetes.length === 1 ? "Fet" : `${fetes.length} carpetes fetes`}</b><br><small>${h(fetes.map((x) => x.nom).join(", "))}${fe.length === 1 ? " · clica per fer-hi la tria" : ""}</small>`, "ok", fe.length === 1 ? () => mostra("carpeta", fe[0].nom) : null);
   } else if (e && e.estat === "error") toast("<b>Error</b><br>" + h(e.error), "err", () => { S.actSel = e.id; mostra("activitat"); });
 }

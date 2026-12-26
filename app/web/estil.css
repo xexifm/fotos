@@ -304,6 +304,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
 .gf-peu { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .grup-foto.fet { opacity: .62; }
 .grup-foto.fet .gf-dades { pointer-events: none; }
+.grup-foto.fent .dies button, .grup-foto.fet-mal .dies button { visibility: hidden; }
+.uneix.buit { height: 14px; }
+.perfer-fila { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--vora); }
+.perfer-fila img, .perfer-fila .buida { width: 72px; height: 48px; object-fit: cover; border-radius: 7px; background: var(--sup3); display: block; }
 .grup-foto.ignorat .gf-mosaic { filter: grayscale(1) brightness(.6); }
 .ja-copia { display: grid; gap: 6px; }
 .ja-copia .fila-c { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 6px 8px; border-radius: 10px; }

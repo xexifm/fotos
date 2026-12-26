@@ -115,16 +115,25 @@ async function segueixFeina(r, tipus, params = {}, { silenci = false, enParcial 
       ja = e.parcial_n || ja;
       if (nou) {
         if (enParcial) { try { enParcial(acum, e); } catch (err) { console.error(err); } }
+        if (tipus === "importa") posaFets(acum);
         if (principal && veig()) pintaResultat({ tipus, estat: "corrent", resultat: acum, params });
       }
     }
     if (enProgres) { try { enProgres(e); } catch (err) { console.error(err); } }
-    if (principal && e.estat === "corrent") { pintaActivitat(e); if (S.vista === "activitat") pintaLlistaFeines(); }
+    if (principal && e.estat === "corrent") { if (S.feinaAct === R) pintaActivitat(e); if (S.vista === "activitat") pintaLlistaFeines(); }
     if (veig() && e.estat === "corrent") pintaConsola(log, e);
     if (!["corrent", "en_cua", "pausada"].includes(e.estat)) {
       e.logComplet = log;
       R.estat = e.estat;
-      if (principal) { if (S.feinaAct === R) acabaActivitat(e); pintaWidget(); repinta(veig()); }
+      if (tipus === "importa" && e.resultat) posaFets(e.resultat);
+      if (principal) {
+        if (S.feinaAct === R) {
+          // en pot quedar una altra en marxa (la copia de seguretat va alhora amb la resta)
+          const altra = S.ordreFeines.map((x) => S.feines[x]).find((x) => x && x !== R && x.estat === "corrent");
+          if (altra) { comencaActivitat(altra); if (altra.e) pintaActivitat(altra.e); } else acabaActivitat(e);
+        }
+        pintaWidget(); repinta(veig());
+      }
       const veure = principal ? () => { S.actSel = id; mostra("activitat"); } : null;
       if (e.pausada_com) { toast(`${ico("pausa")} <b>En pausa:</b> ${h(R.titol)}<br><small>El que ja s'ha fet es queda; el que falta és a la cua, en pausa.</small>`, "avis"); sincronitzaCua(); }
       else if (e.cancellada) toast("Treta de la cua: " + h(R.titol), "avis");

@@ -17,6 +17,7 @@ import os
 import string
 import tempfile
 import threading
+import time
 
 ARREL_PROGRAMA = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 APP_ID = "xexifm.Fotos"          # identitat a la barra de tasques (AppUserModelID)
@@ -43,12 +44,30 @@ def ruta_dades(*parts):
 # ---------------------------------------------------------------------------
 #  JSON: l'unica manera d'escriure'n un (atomica, UTF-8)
 # ---------------------------------------------------------------------------
-def llegeix_json(path, defecte=None):
-    try:
-        with open(path, encoding="utf-8") as fh:
-            return json.load(fh)
-    except Exception:
-        return copy.deepcopy(defecte)
+def llegeix_json(path, defecte=None, estricte=False):
+    """Si no hi es, 'defecte'. Si hi es pero esta malmes, se'n guarda una copia al costat
+       (.malmes) i torna 'defecte'. Si hi es i no es pot obrir (l'antivirus el te agafat un
+       moment), hi torna uns quants cops; amb 'estricte', si continua sense poder, peta:
+       qui el llegeix per tornar-lo a escriure no s'ha de pensar que era buit."""
+    for i in range(5):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                return json.load(fh)
+        except FileNotFoundError:
+            break
+        except ValueError:                     # JSON o UTF-8 malmes
+            try:
+                os.replace(path, path + ".malmes")
+            except OSError:
+                pass
+            break
+        except OSError:
+            if i == 4:
+                if estricte:
+                    raise
+                break
+            time.sleep(0.05 * (i + 1))
+    return copy.deepcopy(defecte)
 
 
 def escriu_json(path, dades):
@@ -59,7 +78,14 @@ def escriu_json(path, dades):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(dades, fh, ensure_ascii=False, indent=2)
-        os.replace(tmp, path)
+        for i in range(5):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:            # Windows: algu el te obert un moment
+                if i == 4:
+                    raise
+                time.sleep(0.05 * (i + 1))
     except Exception:
         try:
             os.remove(tmp)
@@ -146,20 +172,32 @@ def ruta_config():
     return os.path.join(carpeta_dades(), "config.json")
 
 
+_ultima = {}                 # {ruta: l'ultima configuracio bona} (per si un moment no es pot llegir)
+
+
 def carrega():
     with _bloq:
-        c = llegeix_json(ruta_config(), None)
+        p = ruta_config()
+        try:
+            c = llegeix_json(p, None, estricte=True)
+        except OSError:
+            if p in _ultima:
+                return copy.deepcopy(_ultima[p])
+            raise RuntimeError("No puc llegir la configuracio (%s). Torna-ho a provar d'aqui a un moment." % p)
         nou = c is None
         c = _fusiona(DEFECTE, c or {})
         if nou:
             _primer_cop(c)
             desa(c)
+        else:
+            _ultima[p] = copy.deepcopy(c)
         return c
 
 
 def desa(c):
     with _bloq:
         escriu_json(ruta_config(), c)
+        _ultima[ruta_config()] = copy.deepcopy(c)
 
 
 def actualitza(canvis):

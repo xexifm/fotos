@@ -164,6 +164,8 @@ class Feina:
 
 
 class Gestor:
+    PARALLELES = ("copia",)       # van alhora amb les altres, pero tambe copien fitxers
+
     def __init__(self):
         self.actual = None
         self.anteriors = {}
@@ -177,6 +179,12 @@ class Gestor:
 
     def ocupat(self):
         return self.actual is not None and self.actual.estat == "corrent"
+
+    def en_marxa(self):
+        """Les que corren i toquen fitxers: l'exclusiva i les que van en paral.lel (la copia de
+           seguretat). Les de nomes llegir no compten."""
+        return [x for x in list(self.anteriors.values()) if x.estat == "corrent"
+                and (x.exclusiva or x.tipus in self.PARALLELES)]
 
     def comenca(self, tipus, titol, funcio, *args, exclusiva=True, **kw):
         """Engega una feina. Les 'exclusives' (les que copien o mouen fitxers)
@@ -246,10 +254,17 @@ class Gestor:
             if x is None:
                 return False
             self.cua.remove(x)
-            self.cua.insert(0, x)
+            if f.exclusiva:
+                self.cua.insert(0, x)
             if f.estat == "pausada":
                 f.estat = "en_cua"
                 f.say("Represa.")
+            if not f.exclusiva:                # la copia de seguretat no fa cua ni en fa fer
+                f.estat = "corrent"
+                f.inici = time.time()
+        if not f.exclusiva:
+            self._engega(*x)
+            return True
         self._seguent()
         return True
 
@@ -325,7 +340,7 @@ class Gestor:
         args, kw = resta
         with self._bloq:
             nf = Feina(f.tipus, re.sub(r'\s*\(continua\)$', '', f.titol) + " (continua)")
-            nf.exclusiva, nf.gestor, nf.estat = True, self, "pausada"
+            nf.exclusiva, nf.gestor, nf.estat = f.exclusiva, self, "pausada"
             nf.funcio, nf.args, nf.kw = f.funcio, args, kw
             nf.continua_de = f.id
             nf.say("En pausa: continua \"%s\" (el que ja s'havia fet no es repeteix)." % f.titol)
@@ -355,16 +370,15 @@ class Gestor:
         return self.anteriors.get(fid)
 
     def atura_tot(self, espera=8.0):
-        """En tancar la finestra: atura la feina en marxa i espera que plegui
-           (que no quedi un fitxer a mig copiar)."""
+        """En tancar la finestra: atura el que hi ha en marxa (tambe la copia de seguretat) i
+           espera que plegui (que no quedi un fitxer a mig copiar)."""
         self.buida_cua()
-        f = self.actual
-        if f is None or f.estat != "corrent":
-            return
-        f.aturar()
+        vives = self.en_marxa()
+        for f in vives:
+            f.aturar()
         fi = time.time() + espera
-        while f.estat == "corrent" and time.time() < fi:
-            time.sleep(0.2)
+        while any(f.estat == "corrent" for f in vives) and time.time() < fi:
+            time.sleep(0.1)
 
 
 def _params_visibles(kw):

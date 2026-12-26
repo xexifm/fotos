@@ -161,11 +161,11 @@ def _en_tancar():
     """Abans de tancar: si hi ha una feina en marxa, pregunta. Tornar False atura el tancament."""
     from nucli import sistema
     from nucli.feines import GESTOR
-    f = GESTOR.actual
-    if f is None or f.estat != "corrent":
+    vives = GESTOR.en_marxa()
+    if not vives:
         return True
     text = ("Hi ha una feina en marxa: %s.\n\nSi tanques, s'aturara (el que ja s'ha fet es queda, i la\n"
-            "foto que estigues a mig copiar no queda a mitges).\n\nVols tancar igualment?" % f.titol)
+            "foto que estigues a mig copiar no queda a mitges).\n\nVols tancar igualment?" % " i ".join(f.titol for f in vives))
     return bool(sistema.pregunta_si_no("Fotos", text))
 
 

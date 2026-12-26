@@ -225,7 +225,7 @@ def _mou_tria(nom, nou, vell_p, nou_p):
     mou = lambda k: pre_n + k[len(pre_v):] if isinstance(k, str) and k.startswith(pre_v) else k
     with _bloq_tries:
         p = config.ruta_dades("tries.json")
-        t = config.llegeix_json(p, {}) or {}
+        t = config.llegeix_json(p, {}, estricte=True) or {}
         if nom not in t:
             return
         d = t.pop(nom)
@@ -487,7 +487,19 @@ def fotos(nom):
         x["totes_path"] = de_totes.get(x["base"].lower(), "")   # l'original a TOTES
     l = descriu(nom, [dict(x, rel=os.path.relpath(x["path"], bib), tipus=fitxers.tipus_de(os.path.splitext(x["nom"])[1]))
                       for x in dalt + baix], c)
+    # els RAW i els videos de TOTES: no es trien, pero es diu que hi son (i els RAW sense JPG, que no es veuen)
+    raws, n_video = [], 0
+    try:
+        for e in os.scandir(os.path.join(path, totes)):
+            t = fitxers.tipus_de(os.path.splitext(e.name)[1])
+            if t == "raw":
+                raws.append(os.path.splitext(e.name)[0].lower())
+            elif t == "video":
+                n_video += 1
+    except OSError:
+        pass
     return {"nom": nom, "path": path, "dalt": dalt, "totes": baix, "nom_totes": totes, "estat": l["estat"],
+            "n_raw": len(raws), "n_video": n_video, "raw_sols": sum(1 for b in raws if b not in de_totes),
             "antiga": os.path.isdir(os.path.join(path, antiga))}
 
 
@@ -554,11 +566,18 @@ def llegeix_tria(nom):
     return t.get(nom) or {}
 
 
+def tries_a_mitges():
+    """{carpeta: quants canvis hi ha marcats sense acceptar} (per a Inici i Carpetes)."""
+    with _bloq_tries:
+        t = config.llegeix_json(config.ruta_dades("tries.json"), {}) or {}
+    return {nom: len(d.get("canvis") or []) for nom, d in t.items() if isinstance(d, dict) and d.get("canvis")}
+
+
 def desa_tria(nom, dades):
     """dades: {canvis: [[clau, bool]], vistes: [clau], pos: clau}. Buit = s'esborra."""
     with _bloq_tries:
         p = config.ruta_dades("tries.json")
-        t = config.llegeix_json(p, {}) or {}
+        t = config.llegeix_json(p, {}, estricte=True) or {}
         d = {k: v for k, v in (dades or {}).items() if k in ("canvis", "vistes", "pos") and v}
         if d:
             t[nom] = d

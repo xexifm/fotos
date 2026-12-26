@@ -38,7 +38,7 @@
     return { dia: iso, text: "", setmana: sem, n: f.length, n_foto: nf, n_raw: nf, n_video: video, hores: [`${String(h0).padStart(2, "0")}:02`, `${String(h1).padStart(2, "0")}:41`], fitxers: f };
   };
   const anal = {
-    fonts: [{ ruta: "E:\\DCIM", nom: "Targeta E:", n: 1532 }], total: 1532, n_amb: 1262, n_sense: 270, n_ignorades: 0, ignorades: [],
+    fonts: [{ ruta: "E:\\DCIM", nom: "Targeta E:", n: 1538 }], total: 1538, n_amb: 1262, n_sense: 276, n_ignorades: 0, ignorades: [],
     amb_copia: [
       { carpeta: "2026-09 Catalunya nord", n: 1112, n_foto: 556, des: "2026-09-11", fins: "2026-09-13", text: "11-13 de setembre de 2026", sense_classificar: false, mini: foto(3) },
       { carpeta: "2026-09 Franki 34", n: 148, n_foto: 74, des: "2026-09-05", fins: "2026-09-05", text: "5 de setembre de 2026", sense_classificar: false, mini: foto(7) },
@@ -72,7 +72,7 @@
       sense: [{ nom: "2025-12 Santa Llúcia", motiu: "cap foto d'aquest mes" }],
     }),
     reanomena: (p) => ({ fetes: p.canvis, errors: [] }),
-    importa: (p) => ({ fetes: p.grups.map((g, i) => ({ nom: g.nom, path: B + "\\" + g.nom, copiats: g.fitxers.length, ja_hi_eren: 0, renomenats: [], logo: g.logo ? g.fitxers.filter((x) => /JPG$/i.test(x)).length : 0, logo_ja: 0, errors: [], accio: g.accio, mini: foto(i + 2) })) }),
+    importa: (p) => ({ fetes: p.grups.map((g, i) => ({ k: g.k, nom: g.nom, path: B + "\\" + g.nom, copiats: g.fitxers.length, ja_hi_eren: 0, renomenats: [], logo: g.logo ? g.fitxers.filter((x) => /JPG$/i.test(x)).length : 0, logo_ja: 0, errors: window.__ERRORS_IMPORTA || [], accio: g.accio, mini: foto(i + 2) })) }),
     estructura: (p) => ({ fetes: p.noms.map((x) => ({ nom: x, pujades: 40, a_totes: 0, duplicats: 40, logo: 1, errors: [], paperera: "paperera" })) }),
     exporta: (p) => ({ nom: p.nom, desti: "C:\\Users\\SERGI\\Pictures\\Fotos per compartir\\" + p.nom, zip: "", n: 70, mida: 35e6, errors: [], costat: p.costat }),
     copia: () => ({ desti: cfg.copia.desti, n: 23000, copiats: 131, ja_hi_eren: 22869, versions: 0, nomes_copia: 4, errors: [], mida: 4e9 }),
@@ -97,7 +97,7 @@
       cua: async () => [], pausa: async () => true, reprendre: async () => true, elimina: async () => true, buida_cua: async () => 0, feina_actual: async () => null, atura: async () => true,
       fotos_carpeta: async (nom) => dins(nom), carpeta_info: async (nom) => llista.carpetes.find((x) => x.nom === nom) || null,
       tria_llegeix: async (nom) => JSON.parse(localStorage.getItem("mock-tria:" + nom) || "{}"), tria_desa: async (nom, d) => { localStorage.setItem("mock-tria:" + nom, JSON.stringify(d || {})); return true; },
-      estat_copia: async () => copia, miniatura: async () => "", ignora: async () => 0,
+      estat_copia: async () => copia, tries_a_mitges: async () => ({}), miniatura: async () => "", ignora: async () => 0,
       previsualitza_marca: async (p, c) => ({ src: window.__PREVI || foto(4) }), logo_marca: async () => window.__LOGO || "",
       mostres_marca: async () => [0, 1, 2, 3, 4, 5].map((i) => ({ path: "x" + i, nom: "DSC_" + i, mini: foto(i * 2) })),
       obre: async () => true, mostra: async () => true, obre_carpeta: async () => true,

@@ -13,7 +13,10 @@ const ESTATS = {
 };
 S.carpFiltre = "totes";
 // importada (ja te TOTES) pero encara sense cap foto a la carpeta
-const perTriar = (x) => x.estat === "nova" && x.te_totes && !x.n_logo;
+const perTriar = (x) => x.estat === "nova" && x.n_totes > 0 && !x.n_logo;
+// tries comencades i sense acceptar: {carpeta: quants canvis} (tries.json)
+S.mitges = {};
+const llegeixMitges = async () => { try { S.mitges = (await api().tries_a_mitges()) || {}; } catch (e) { S.mitges = {}; } };
 S.carpText = "";
 
 VISTES.carpetes = async (refresca = false) => {
@@ -29,6 +32,7 @@ VISTES.carpetes = async (refresca = false) => {
     S.carp = e.resultat;
     actualitzaXips();
   }
+  await llegeixMitges();
   if (S.vista === "carpetes") pintaCarpetes();
 };
 
@@ -37,7 +41,7 @@ function pintaCarpetes() {
   if (!c || !S.carp) return;
   const L = S.carp, est = L.estats || {};
   const txt = S.carpText.trim().toLowerCase();
-  const passa = (x) => (S.carpFiltre === "totes" || x.estat === S.carpFiltre || (S.carpFiltre === "per_triar" && perTriar(x))) && (!txt || x.nom.toLowerCase().includes(txt));
+  const passa = (x) => (S.carpFiltre === "totes" || x.estat === S.carpFiltre || (S.carpFiltre === "per_triar" && perTriar(x)) || (S.carpFiltre === "a_mitges" && S.mitges[x.nom])) && (!txt || x.nom.toLowerCase().includes(txt));
   const llista = L.carpetes.filter(passa);
   const antigues = (est.antiga || 0) + (est.sense_logo || 0);
   const senseDia = L.carpetes.filter(senseDiaAlNom).length;
@@ -51,7 +55,7 @@ function pintaCarpetes() {
       <div class="tapa">${x.portada ? `<img loading="lazy" src="${h(x.portada)}" alt="">` : `<div class="sense">${ico("imatge")}</div>`}
         ${x.estat !== "nova" ? `<span class="etiqueta ${cls}">${ico(ic)}${t}</span>` : ""}</div>
       <div class="nom" title="${h(x.nom)}">${h(x.nom)}</div>
-      <div class="det">${x.estat === "antiga" ? `<span>${num(x.n_orig)} triades</span>` : (perTriar(x) ? `<span style="color:var(--ambar)">per triar</span>` : `<span>${num(x.n_logo)} amb logo</span>`)}${x.te_totes ? `<span>${num(x.n_totes)} a TOTES</span>` : ""}${x.n_video ? `<span>${plural(x.n_video, "vídeo")}</span>` : ""}<span>${mida(x.mida)}</span></div></div>`;
+      <div class="det">${S.mitges[x.nom] ? `<span style="color:var(--ambar)" title="Canvis marcats que encara no has acceptat">${num(S.mitges[x.nom])} per acceptar</span>` : ""}${x.estat === "antiga" ? `<span>${num(x.n_orig)} triades</span>` : (perTriar(x) ? `<span style="color:var(--ambar)">per triar</span>` : `<span>${num(x.n_logo)} amb logo</span>`)}${x.te_totes ? `<span>${num(x.n_totes)} a TOTES</span>` : ""}${x.n_video ? `<span>${plural(x.n_video, "vídeo")}</span>` : ""}<span>${mida(x.mida)}</span></div></div>`;
   }).join("");
   c.innerHTML = `
     ${antigues ? `<div class="avis-caixa mb fila"><div style="flex:1"><b>${plural(antigues, "carpeta")} amb l'estructura d'abans.</b>
@@ -60,10 +64,10 @@ function pintaCarpetes() {
     ${senseDia && !localStorage.getItem("noms-amaga") ? `<div class="targeta mb fila" style="padding:12px 16px"><div style="flex:1"><b>${plural(senseDia, "carpeta")} sense el dia al nom.</b>
         <span class="suau">Amb el primer dia (<code>2026-09-11 Catalunya nord</code>) queden ben ordenades al Windows encara que n'hi hagi moltes el mateix mes.</span></div>
         <button class="btn fantasma petit" id="c-noms-no">Ara no</button><button class="btn" id="c-noms">${ico("calendari")}Posar-hi el dia</button></div>` : ""}
-    <div class="fila mb"><div class="pastilles">${[["totes", "Totes", L.carpetes.length], ["per_triar", "Per triar", L.carpetes.filter(perTriar).length], ["nova", "Estructura nova", est.nova], ["antiga", "Estructura d'abans", est.antiga], ["sense_logo", "Sense logo", est.sense_logo], ["no_tocar", "No es toquen", est.no_tocar]]
+    <div class="fila mb"><div class="pastilles">${[["totes", "Totes", L.carpetes.length], ["per_triar", "Per triar", L.carpetes.filter(perTriar).length], ["a_mitges", "Tria a mitges", L.carpetes.filter((x) => S.mitges[x.nom]).length], ["nova", "Estructura nova", est.nova], ["antiga", "Estructura d'abans", est.antiga], ["sense_logo", "Sense logo", est.sense_logo], ["no_tocar", "No es toquen", est.no_tocar]]
       .filter(([v, , n]) => v === "totes" || n).map(([v, t, n]) => `<button class="pastilla ${S.carpFiltre === v ? "on" : ""}" data-filtre="${v}">${t} <em>${num(n || 0)}</em></button>`).join("")}</div>
-      <span class="espai"></span><span class="apagat petit">${h(L.biblioteca)} · ${num(L.n_fitxers)} fitxers</span>
-      <button class="ico" title="Obrir la carpeta" data-carpeta='${q(L.biblioteca)}'>${ico("carpeta")}</button></div>
+      <span class="espai"></span><span class="fila" style="flex-wrap:nowrap;white-space:nowrap"><span class="apagat petit">${h(L.biblioteca)} · ${num(L.n_fitxers)} fitxers</span>
+      <button class="ico" title="Obrir la carpeta" data-carpeta='${q(L.biblioteca)}'>${ico("carpeta")}</button></span></div>
     ${llista.length ? `<div class="albums">${albums}</div>` : `<div class="targeta buit-gran">Cap carpeta${txt ? " amb aquest nom" : ""}.</div>`}`;
   $$("[data-filtre]", c).forEach((b) => (b.onclick = () => { S.carpFiltre = b.dataset.filtre; pintaCarpetes(); }));
   $$("[data-obre-c]", c).forEach((b) => (b.onclick = () => mostra("carpeta", JSON.parse(b.dataset.obreC))));
@@ -92,7 +96,7 @@ async function obreNoms() {
     if (/[<>:"/\\|?*]/.test(n)) return "Caràcters no vàlids.";
     if (/[. ]$/.test(n)) return "No pot acabar amb un punt.";
     if (n === x.nom) return "És el mateix nom.";
-    if (S.carp.carpetes.some((y) => y.nom.toLowerCase() === n.toLowerCase() && y.nom !== x.nom)) return "Ja n'hi ha una amb aquest nom.";
+    if (((S.carp && S.carp.carpetes) || []).some((y) => y.nom.toLowerCase() === n.toLowerCase() && y.nom !== x.nom)) return "Ja n'hi ha una amb aquest nom.";
     if (P.carpetes.some((y) => y !== x && sel.has(y.nom) && (nou[y.nom] || "").trim().toLowerCase() === n.toLowerCase())) return "Dues amb el mateix nom.";
     return "";
   };
@@ -117,9 +121,11 @@ async function obreNoms() {
       const canvis = valides().map((x) => [x.nom, nou[x.nom].trim()]);
       tancaModal();
       const e2 = await feina("reanomena", { canvis, _titol: canvis.length === 1 ? `Nom nou: ${canvis[0][1]}` : `Posant el dia a ${canvis.length} carpetes` }, { silenci: true });
-      S.tries = {};
-      await VISTES.carpetes(true);
       const r = (e2 && e2.resultat) || {}, errs = r.errors || [];
+      S.tries = {}; S.dins = null;
+      (r.fetes || []).forEach(([vell, nouNom]) => canviaNomImp(vell, nouNom));
+      S.carp = null;
+      if (S.vista === "carpetes") await VISTES.carpetes(true);
       if (e2 && e2.estat === "fet") toast(`<b>${plural((r.fetes || []).length, "carpeta")} amb el dia al nom.</b>${errs.length ? `<br><small>${plural(errs.length, "carpeta")} no: ${h(errs.map((x) => x[0] + " (" + x[1] + ")").join(", "))}</small>` : ""}`, errs.length ? "avis" : "ok");
       else if (e2 && e2.estat === "error") toast("<b>Error</b><br>" + h(e2.error), "err");
     };
@@ -233,8 +239,22 @@ async function carregaTria(nom) {
 function desaTria(nom) {
   const T = S.tries[nom];
   if (!T) return;
-  clearTimeout(T._t);
-  T._t = setTimeout(() => api().tria_desa(nom, { canvis: [...T.canvis], vistes: [...T.vistes], pos: T.pos }), 300);
+  T.brut = true;
+  if (!T.desant) desaTriaAra(nom, T);
+}
+/* De seguida, i una darrere l'altra: si en canvies unes quantes mentre se'n desa una, despres
+   es desa com ha quedat (mai dues alhora: podrien arribar a l'inreves). */
+async function desaTriaAra(nom, T) {
+  T.desant = true;
+  let malament = 0;
+  while (T.brut && malament < 5) {
+    T.brut = false;
+    let ok = false;
+    try { ok = await api().tria_desa(nom, { canvis: [...T.canvis], vistes: [...T.vistes], pos: T.pos }); } catch (e) { ok = false; }
+    if (ok === false) { T.brut = true; malament++; await dorm(400 * malament); } else malament = 0;
+  }
+  T.desant = false;
+  if (malament) toast("<b>No puc desar les marques de la tria.</b><br><small>Accepta-la abans de tancar el programa, o torna-ho a provar.</small>", "err");
 }
 /* La vull a la carpeta? (el que hi ha ara, o el que he marcat) */
 function vol(x) {
@@ -374,9 +394,14 @@ function refrescaTria() {
   const D = S.dins, T = triaDe(D.nom), R = resumTria(), b = $("#d-barra");
   if (!b) return;
   const fora = D.totes.length - R.n;
-  $("#d-resum").innerHTML = `${R.n ? `${plural(R.n, "foto")} a la carpeta` : "Encara no hi ha cap foto a la carpeta"} · ${plural(D.totes.length, "foto")} a ${h(D.nom_totes)}${D.totes.length && fora > 0 ? ` · ${plural(fora, "foto")} no triades` : ""}`;
-  b.hidden = !T.canvis.size;
+  $("#d-resum").innerHTML = `${R.n ? `${plural(R.n, "foto")} a la carpeta` : "Encara no hi ha cap foto a la carpeta"} · ${plural(D.totes.length, "foto")} a ${h(D.nom_totes)}${D.totes.length && fora > 0 ? ` · ${plural(fora, "foto")} no triades` : ""}${D.n_raw || D.n_video ? ` <span class="apagat">· també hi ha ${[D.n_raw ? `${num(D.n_raw)} RAW` : "", D.n_video ? plural(D.n_video, "vídeo") : ""].filter(Boolean).join(" i ")}</span>` : ""}${D.raw_sols ? ` <span style="color:var(--avis)" title="El programa encara no sap ensenyar els RAW: només pots triar les fotos que tenen el JPG">· ${num(D.raw_sols)} RAW sense JPG: no es poden triar</span>` : ""}`;
+  const fent = S.triant[D.nom];
+  b.hidden = !T.canvis.size && !fent;
   if (b.hidden) { b.innerHTML = ""; return; }
+  if (fent) {
+    b.innerHTML = `<svg class="diafragma petit gira"><use href="#i-diafragma"/></svg><span><b>Aplicant la tria…</b> <span class="suau" id="d-prog">${h(fent)}</span></span><span class="espai"></span><span class="apagat petit">Pots continuar mirant fotos, o fer una altra cosa.</span>`;
+    return;
+  }
   b.innerHTML = `<span>${[R.posa.length ? `<b style="color:var(--ok)">${plural(R.posa.length, "foto")}</b> per posar amb el logo` : "", R.treu.length ? `<b style="color:var(--err)">${plural(R.treu.length, "foto")}</b> per treure` : ""].filter(Boolean).join(" · ")}</span>
     <span class="espai"></span>
     <button class="btn fantasma" id="d-desfes" ${T.hist.length ? "" : "disabled"} title="Desfer l'últim canvi (Ctrl+Z)">${ico("refresca")}Desfer</button>
@@ -399,20 +424,35 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z") && !e.target.closest("input,textarea")) { e.preventDefault(); desfesDins(); }
 });
 
+S.triant = {};         // {carpeta: text del progres} mentre s'aplica la seva tria
 async function aplicaTria() {
   const D = S.dins, T = triaDe(D.nom), R = resumTria();
-  if (!R.posa.length && !R.treu.length) return;
+  if (S.triant[D.nom] || (!R.posa.length && !R.treu.length)) return;
   const sense = R.treu.filter((x) => !x.totes_path).length;
   const ok = await confirma("Acceptar la tria",
     `${R.posa.length ? `<p><b>${plural(R.posa.length, "foto")}</b> es posen a la carpeta amb el logo.</p>` : ""}
      ${R.treu.length ? `<p><b>${plural(R.treu.length, "foto")}</b> amb el logo van a la paperera. L'original es queda a <b>${h(D.nom_totes)}</b>: si te'n penedeixes, la tornes a marcar.</p>` : ""}
      ${sense ? `<p style="color:var(--avis)">Compte: ${sense === 1 ? "una d'aquestes no té" : `${num(sense)} d'aquestes no tenen`} l'original a ${h(D.nom_totes)}.</p>` : ""}`, "Acceptar");
   if (!ok) return;
-  const e = await feina("tria", { nom: D.nom, posa: R.posa.map((x) => x.path), treu: R.treu.map((x) => x.path), _titol: `Tria de «${D.nom}»` }, { silenci: true });
+  const progres = (t) => { S.triant[D.nom] = t; if (S.vista === "carpeta" && S.dins && S.dins.nom === D.nom) { const p = $("#d-prog"); if (p) p.textContent = t; else refrescaTria(); } };
+  progres("Començant");
+  let e = null;
+  try {
+    e = await feina("tria", { nom: D.nom, posa: R.posa.map((x) => x.path), treu: R.treu.map((x) => x.path), _titol: `Tria de «${D.nom}»` },
+      { silenci: true, enProgres: (x) => progres(x.estat === "en_cua" ? "A la cua: començarà quan acabi el que hi ha en marxa" : x.text || "") });
+  } finally { delete S.triant[D.nom]; }
   if (e && e.resultat && e.estat !== "error") {
     const r = e.resultat;
     toast(`<b>Tria feta.</b><br><small>${[r.posades.length ? `${plural(r.posades.length, "foto")} a la carpeta amb el logo` : "", r.tretes.length ? `${plural(r.tretes.length, "foto")} fora (${r.on === "per_esborrar" ? "a _per_esborrar" : "a la paperera"})` : ""].filter(Boolean).join(" · ")}${r.errors && r.errors.length ? ` · ${plural(r.errors.length, "error")}` : ""}</small>`, r.errors && r.errors.length ? "avis" : "ok");
     T.hist = [];
+    if (e.estat === "fet") {
+      // el que s'ha fet ja no es un canvi pendent; si mentrestant has canviat d'idea amb alguna, ara si que ho es
+      const mal = new Set((r.errors || []).map((x) => x[0]));
+      const fet = (x, k, v) => { if (mal.has(x.nom)) return; if (T.canvis.get(k) === v) T.canvis.delete(k); else T.canvis.set(k, !v); };
+      R.posa.forEach((x) => fet(x, x.path, true));
+      R.treu.forEach((x) => fet(x, clauFoto(x), false));
+      desaTria(D.nom);
+    }
   } else if (e && e.estat === "error") toast("<b>Error</b><br>" + h(e.error), "err");
   refrescaCarpeta(D.nom);
   // en tornar a llegir la carpeta, les marques que ja s'han fet desapareixen soles
@@ -448,7 +488,7 @@ async function obreCompartir() {
     const f = await feina("exporta", { nom: D.nom, costat: O.costat, zip: O.zip, carpeta: O.carpeta || null, _titol: `Compartir «${D.nom}»` }, { silenci: true });
     if (f && f.estat === "fet") {
       const x = f.resultat;
-      toast(`<b>${plural(x.n, "foto")} a punt per compartir</b> (${mida(x.mida)})<br><small>${h(x.zip || x.desti)} · clica per obrir la carpeta</small>`, "ok", () => api().obre_carpeta(x.zip ? x.zip.replace(/[\\/][^\\/]*$/, "") : x.desti));
+      toast(`<b>${plural(x.n, "foto")} a punt per compartir</b> (${mida(x.mida)})<br><small>${h(x.zip || x.desti)} · clica per obrir la carpeta${x.velles ? `<br>Compte: n'hi ha ${num(x.velles)} d'una altra vegada que ja no són a la tria.` : ""}</small>`, x.velles ? "avis" : "ok", () => api().obre_carpeta(x.zip ? x.zip.replace(/[\\/][^\\/]*$/, "") : x.desti));
     } else if (f && f.estat === "error") toast("<b>Error</b><br>" + h(f.error), "err");
   };
 }

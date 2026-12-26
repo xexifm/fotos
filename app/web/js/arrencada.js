@@ -21,7 +21,13 @@ async function bucleNovetats() {
   for (;;) {
     await dorm(1500);
     try {
-      const n = await api().novetats();
+      const n = await api().novetats(!S.ini.biblioteca_hi_es);
+      if (n.biblioteca_hi_es && !S.ini.biblioteca_hi_es) {        // s'ha connectat el disc de les fotos
+        S.ini = { ...S.ini, ...(await api().estat_inicial()) };
+        S.carp = null;
+        toast(`${ico("albums")} <b>Ja veig la carpeta de les fotos</b> (${h(S.ini.biblioteca)})`, "ok");
+        if (["inici", "carpetes"].includes(S.vista)) mostra(S.vista);
+      }
       sincronitzaCua();
       const ara = n.targetes || [];
       const abans = S.targetes || [];

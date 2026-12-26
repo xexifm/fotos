@@ -65,6 +65,7 @@ VISTES.config = async (anar) => {
         fila("Subcarpeta amb totes", "", text("estructura.totes", e.totes)) +
         fila("Sufix de les fotos amb logo", "S'afegeix al nom. Serveix per distingir-les a primer cop d'ull.", text("estructura.sufix", e.sufix)) +
         fila("Subcarpeta d'abans", "La de l'estructura antiga (per passar-la a la nova).", text("estructura.antiga", e.antiga)) +
+        fila("El dia al nom de les carpetes", "Les que només porten el mes (2026-09 Catalunya nord) passen a portar el primer dia de les fotos. Abans veus com quedaria.", `<button class="btn" id="cf-noms">${ico("calendari")}Mirar-ho</button>`) +
         fila("Logo a una carpeta qualsevol", "On deixa les fotos «Posar el logo a una carpeta…» (dins la mateixa carpeta).", text("marca.solta", c.marca.solta))))}
 
     ${sec("copia", "Còpia de seguretat", "Totes les fotos són a un sol disc. Si es fa malbé, es perden: millor tenir-ne una còpia a un altre disc.",
@@ -121,6 +122,7 @@ VISTES.config = async (anar) => {
     await api().desa_config({ carpetes: { fonts: l } });
     mostra("config", "carpetes");
   }));
+  $("#cf-noms").onclick = () => obreNoms();
   $("#cf-desig").onclick = async () => { await api().ignora([], true); toast("Te les tornaré a proposar.", "ok"); S.imp = null; mostra("config", "importar"); };
   if ($("#pr-comprova")) $("#pr-comprova").onclick = async () => {
     $("#pr-res").hidden = false;

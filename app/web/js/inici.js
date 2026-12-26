@@ -7,7 +7,7 @@ VISTES.inici = async () => {
   const falta = S.ini.falta || [];
   const fonts = (S.ini.fonts = await api().fonts());
   const con = fonts.filter((x) => x.connectada);
-  vista().innerHTML = capEina("Fotos", "De la targeta a la carpeta del viatge, amb el logo XEXI FM.") + `
+  vista().innerHTML = capEina("Fotos", "De la targeta a la carpeta de cada sessió, amb el logo XEXI FM.") + `
     ${falta.length ? posadaAPunt(falta) : ""}
     <div class="reixa c2">
       <div class="targeta kpi ${con.length ? "clicable" : ""}" id="h-targeta">
@@ -25,12 +25,13 @@ VISTES.inici = async () => {
   if ($("#h-copia")) $("#h-copia").onclick = () => ferCopia();
   $("#h-bib").onclick = (e) => { if (!e.target.closest("button")) mostra("carpetes"); };
   if (con.length) $("#h-targeta").onclick = () => mostra("importar", true);
-  if (!S.ini.biblioteca_hi_es) { $("#h-bib-cos").innerHTML = `<div class="suau mt">Tria la carpeta de fotos a Configuració.</div>`; return; }
+  if (!S.ini.biblioteca_hi_es) { $("#h-bib-cos").innerHTML = `<div class="suau mt">${S.ini.biblioteca ? `No trobo <b>${h(S.ini.biblioteca)}</b>. Connecta el disc: quan hi sigui, el programa ho veurà sol.` : "Tria la carpeta de fotos a Configuració."}</div>`; return; }
   if (!S.carp) {
     const e = await feina("carpetes", {}, { silenci: true });
     if (teResultat(e)) S.carp = e.resultat;
     actualitzaXips();
   }
+  await llegeixMitges();
   if (S.vista !== "inici" || !S.carp) return;
   const C = S.carp.carpetes, est = S.carp.estats || {};
   const tot = (k) => C.reduce((a, x) => a + (x[k] || 0), 0);
@@ -45,11 +46,17 @@ VISTES.inici = async () => {
   const ks = Object.keys(anys).sort();
   const maxF = Math.max(1, ...ks.map((k) => anys[k].f));
   const ultimes = [...C].filter((x) => x.estat !== "no_tocar" && x.any).sort((a, b) => (b.fins || b.nom).localeCompare(a.fins || a.nom)).slice(0, 8);
+  // el que tens a mig fer: tries sense acceptar i carpetes importades sense triar
+  const perFer = [...C.filter((x) => S.mitges[x.nom]).map((x) => [x, `<b style="color:var(--ambar)">${num(S.mitges[x.nom])}</b> ${S.mitges[x.nom] === 1 ? "canvi marcat" : "canvis marcats"} sense acceptar`, "Acabar la tria"]),
+    ...C.filter((x) => perTriar(x) && !S.mitges[x.nom]).map((x) => [x, `${plural(x.n_totes, "foto")}, encara cap de triada`, "Fer la tria"])];
   $("#h-resta").innerHTML = `
+    ${perFer.length ? `<div class="targeta mt" id="h-perfer"><div class="fila mb"><h2 style="margin:0">Per fer</h2><span class="espai"></span>${perFer.length > 5 ? `<button class="btn petit" id="h-perfer-totes">Totes (${num(perFer.length)}) ${ico("fletxa")}</button>` : ""}</div>
+      ${perFer.slice(0, 5).map(([x, t, b]) => `<div class="perfer-fila">${x.portada ? `<img loading="lazy" src="${h(x.portada)}" alt="">` : `<span class="buida"></span>`}<div><b>${h(x.nom)}</b><div class="suau petit">${t}</div></div><button class="btn petit prim" data-obre-c='${q(x.nom)}'>${ico("albums")}${b}</button></div>`).join("")}</div>` : ""}
     <div class="targeta mt"><div class="fila mb"><h2 style="margin:0">Últimes carpetes</h2><span class="espai"></span><button class="btn petit" data-ves='${q(["carpetes"])}'>Totes ${ico("fletxa")}</button></div>
       <div class="albums">${ultimes.map((x) => `<div class="album" data-obre-c='${q(x.nom)}'><div class="tapa">${x.portada ? `<img loading="lazy" src="${h(x.portada)}" alt="">` : `<div class="sense">${ico("imatge")}</div>`}</div>
         <div class="nom">${h(x.nom)}</div><div class="det"><span>${num(x.n_logo || x.n_orig)} triades</span>${x.te_totes ? `<span>${num(x.n_totes)} a TOTES</span>` : ""}</div></div>`).join("")}</div></div>
     ${ks.length > 1 ? `<div class="targeta mt"><h2>Fotos triades per any</h2><div class="barres-v">${ks.map((k) => `<div class="col" title="${plural(anys[k].c, "carpeta")}"><small>${num(anys[k].f)}</small><div class="tub" style="height:${(anys[k].f / maxF) * 100}%"></div><b>${k}</b></div>`).join("")}</div></div>` : ""}`;
+  if ($("#h-perfer-totes")) $("#h-perfer-totes").onclick = () => { S.carpFiltre = C.some(perTriar) ? "per_triar" : "a_mitges"; mostra("carpetes"); };
   $$("[data-obre-c]").forEach((b) => (b.onclick = () => mostra("carpeta", JSON.parse(b.dataset.obreC))));
 };
 
