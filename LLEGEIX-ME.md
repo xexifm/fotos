@@ -29,7 +29,9 @@ triades es posen a la carpeta amb el logo. L'original sempre es queda a `TOTES`.
 1. **Posa la targeta.** El programa la detecta sol (qualsevol `DCIM` d'una unitat
    extraïble) i t'avisa.
 2. **Importar.** Et diu quantes fotos de la targeta ja tens copiades (i on) i, de les
-   que no, et proposa carpetes per dies: els dies seguits són el mateix viatge.
+   que no, et proposa carpetes. A dalt tries **una carpeta per**: *Viatge* (els dies seguits
+   van junts), *Dia* o *Sessió* (una de nova cada cop que passes una hora o més sense fer
+   fotos). El programa ho recorda per a la propera targeta. Després ho pots retocar:
    - Amb les **tisores** parteixes un grup en dos; amb **Ajuntar amb l'anterior**, els ajuntes.
    - **Dues sessions el mateix dia**: si dins un dia passa més d'una hora sense fotos, hi
      surten unes tisores ambre per partir-lo. Si no, a **Veure les fotos** obre la primera
@@ -61,6 +63,23 @@ triades es posen a la carpeta amb el logo. L'original sempre es queda a `TOTES`.
    (Els RAW sense JPG encara no es poden veure ni triar: la carpeta et diu quants n'hi ha.)
 4. **Compartir** (dins la carpeta): una còpia en petit de les triades (2048 px per
    defecte, o en un .zip) a `Imatges\Fotos per compartir`, per enviar-les.
+
+## Organitzar les carpetes que ja tens
+
+Dins de cada carpeta, el botó **Organitzar…**:
+
+- **Canviar-li el nom.**
+- **Moure fotos o partir-la**: tria fotos (clic; `Majúscules` + clic per a un tros seguit) o
+  una sessió sencera amb **Triar la sessió**, i passa-les a una carpeta nova o a una que ja
+  tens. L'ull de cada foto la mostra en gran, i allà pots triar des d'aquella fins al final.
+- **Ajuntar-la amb una altra**: les dues queden en una de sola, amb el nom que diguis.
+
+A **Sense classificar** hi ha directament **Moure fotos…**, per anar-la buidant.
+
+Amb cada foto hi van el seu RAW, la versió amb logo i la tria que hi hagis fet, i a la còpia
+de seguretat es fa el mateix. Si a l'altra carpeta ja n'hi ha una que es diu igual, no es
+trepitja: passa a dir-se `DSC_0001_2`. Si t'equivoques movent fotos, a *Activitat* hi ha
+**Desfer**. Les carpetes amb l'estructura d'abans s'han de passar primer a la nova.
 
 ## El dia al nom de les carpetes
 

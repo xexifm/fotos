@@ -72,9 +72,36 @@ function preparaImp(r) {
   r.dies.forEach((d, i) => iniDia.push(i ? iniDia[i - 1] + r.dies[i - 1].fitxers.length : 0));
   const I = { r, F, iniDia, punts: new Set(), talls: new Set(), noms: {}, accio: {}, desti: {}, fora: new Set(), fets: {}, vist: new Set(),
     id: "a" + Date.now(),       // cada analisi te el seu: una feina d'una altra no marca grups d'aquesta
-    fent: new Set() };          // els que s'estan copiant ara
-  r.grups.forEach((g) => { if (g.dies[0] > 0) I.talls.add(iniDia[g.dies[0]]); });
+    fent: new Set(),            // els que s'estan copiant ara
+    tocat: new Set(),           // els que has canviat tu (nom o desti): la proposta no els trepitja
+    agrupa: r.opcions.agrupa || "viatge" };
   S.imp = I;
+  I.talls = tallsPer(I.agrupa, []);
+}
+
+/* UNA CARPETA PER: viatge (els dies seguits), dia o sessio (cada pausa llarga). Es un punt de
+   partida: despres es pot partir i ajuntar igual. Torna els talls (index a F). */
+const AGRUPA = [["viatge", "Viatge", "els dies seguits van junts"], ["dia", "Dia", "cada dia, una carpeta"], ["sessio", "Sessió", ""]];
+function tallsPer(mode, G) {
+  const I = S.imp, F = I.F, out = new Set();
+  if (mode === "dia") I.iniDia.forEach((j) => out.add(j));
+  else if (mode === "sessio") blocsImp().forEach((b) => { const x = F[b.ini], a = F[b.ini - 1]; if (I.punts.has(b.ini) || !a || !x.t || !a.t || x.t - a.t >= 60 * (I.r.opcions.pausa || 60)) out.add(b.ini); });
+  else I.r.grups.forEach((g) => out.add(I.iniDia[g.dies[0]]));
+  // els que ja s'han copiat (o s'estan copiant) es queden com son
+  for (const g of G) if (tancat(g.k)) { [...out].forEach((j) => { if (j > g.ini && j < g.fi) out.delete(j); }); out.add(g.ini); out.add(g.fi); }
+  out.delete(0); out.delete(F.length);
+  return out;
+}
+const igualsTalls = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+/* Despres de partir, ajuntar o canviar d'agrupacio: la proposta es torna a fer, menys on has escrit tu */
+function reproposa() { const I = S.imp; for (const k of [...I.vist]) if (!I.tocat.has(k) && !tancat(k)) { I.vist.delete(k); delete I.noms[k]; delete I.accio[k]; delete I.desti[k]; } }
+function htmlAgrupa(G) {
+  const I = S.imp, T = AGRUPA.map(([v]) => tallsPer(v, G));
+  if (T.every((t) => igualsTalls(t, T[0])) && igualsTalls(I.talls, T[0])) return "";        // surti el que surti, es el mateix
+  const vius = AGRUPA.filter((_a, i) => igualsTalls(I.talls, T[i])).map(([v]) => v), on = vius.includes(I.agrupa) ? I.agrupa : vius[0];
+  const p = textPausa(60 * (I.r.opcions.pausa || 60));
+  const nota = on === "sessio" ? `una de nova cada cop que passes ${p} o més sense fer fotos` : on ? AGRUPA.find(([v]) => v === on)[2] : "ho has partit a mà; clica'n una per tornar a començar";
+  return `<div class="fila agrupa"><b>Una carpeta per</b><div class="segment">${AGRUPA.map(([v, t], i) => `<button data-agrupa="${v}" class="${v === on ? "on" : ""}">${t} <em>${num(T[i].size + 1)}</em></button>`).join("")}</div><span class="suau petit">${nota}. Després pots partir-les o ajuntar-les.</span></div>`;
 }
 
 /* Els trossos on es pot partir: cada dia i, dins d'un dia, on hi ha una pausa llarga
@@ -123,6 +150,7 @@ function repeteixGrup(k) {
   const I = S.imp, f = I.fets[k], n = (f.copiats || 0) + (f.ja_hi_eren || 0);
   I.r.n_sense += n; I.r.n_amb -= n;
   if (f.accio !== "sense_classificar") { I.accio[k] = "afegir"; I.desti[k] = f.nom; }
+  I.tocat.add(k);
   delete I.fets[k];
   fesGrups([k]);
 }
@@ -131,7 +159,8 @@ function canviaNomImp(vell, nou) {
   const I = S.imp;
   if (!I) return;
   const c = (x) => (x === vell ? nou : x);
-  I.r.carpetes = I.r.carpetes.map(c);
+  I.r.carpetes = [...new Set(I.r.carpetes.map(c))];
+  I.r.dies.forEach((d) => { d.carpeta = c(d.carpeta); });
   I.r.grups.forEach((g) => { g.carpeta = c(g.carpeta); });
   I.r.amb_copia.forEach((x) => { x.carpeta = c(x.carpeta); });
   for (const k of Object.keys(I.desti)) I.desti[k] = c(I.desti[k]);
@@ -153,12 +182,14 @@ function grupsImp() {
     const sencer = prop.dies && g.ini === I.iniDia[prop.dies[0]] && g.fi === I.iniDia[prop.dies[prop.dies.length - 1]] + d[prop.dies[prop.dies.length - 1]].fitxers.length;
     if (!I.vist.has(g.k)) {
       I.vist.add(g.k);
-      const sug = prop.carpeta && sencer ? prop.carpeta : "";
+      // o si son dies sencers i tots cauen a la mateixa carpeta
+      const dies = g.ini === I.iniDia[di0] && g.fi === I.iniDia[di1] + d[di1].fitxers.length && g.dies.every((i) => d[i].carpeta === d[di0].carpeta) ? d[di0].carpeta : "";
+      const sug = (prop.carpeta && sencer ? prop.carpeta : dies) || "";
       I.accio[g.k] = sug ? "afegir" : "nova";
       I.desti[g.k] = sug || "";
       I.noms[g.k] = I.noms[g.k] || d[di0].dia + " ";
     }
-    g.suggerida = prop.carpeta || (I.r.grups.find((x) => x.dies.includes(di0)) || {}).carpeta || "";
+    g.suggerida = (sencer && prop.carpeta) || d[di0].carpeta || prop.carpeta || (I.r.grups.find((x) => x.dies.includes(di0)) || {}).carpeta || "";
     g.tots = F.slice(g.ini, g.fi);
     g.triats = g.tots.filter((x) => !I.fora.has(x.path));
     // els que es copiaran de debo (si has dit que els RAW o els videos no, no hi compten)
@@ -226,6 +257,7 @@ function pintaCosImportar() {
       <div class="targeta kpi"><div class="etiq">Ignorades</div><div class="valor">${num(r.n_ignorades)}</div><div class="apagat petit">${r.n_ignorades ? `<a href="#" data-cfg="importar">tornar-les a proposar</a>` : "les que dius que no vols"}</div></div>
     </div>
     ${!r.dies.length ? `<div class="ok-caixa mt"><b>${ico("check")} Totes les fotos ${r.fonts.length === 1 ? "de la targeta" : "d'aquí"} tenen còpia.</b> <span class="suau">Ja pots buidar la targeta (millor formatant-la a la càmera).</span></div>` : ""}
+    ${pendents.length ? htmlAgrupa(G) : ""}
     <div id="i-grups">${G.map((g, gi) => (gi && !tancat(g.k) && !tancat(G[gi - 1].k) ? `<div class="uneix"><button class="btn petit fantasma" data-uneix="${g.ini}" title="Que aquest grup i l'anterior siguin una sola carpeta">${ico("uneix")}Ajuntar amb l'anterior</button></div>` : gi ? `<div class="uneix buit"></div>` : "") + htmlGrup(g)).join("")}</div>
     ${r.amb_copia.length ? `<div class="targeta mt2" id="i-amb"><h2>Ja en tens còpia <span class="etiqueta ok">${num(r.n_amb)}</span></h2>
       <div class="ja-copia">${r.amb_copia.map((x) => `<div class="fila-c">${x.mini ? `<img class="mini-foto" style="width:60px;height:40px;border-radius:5px;object-fit:cover" src="${h(x.mini)}" alt="">` : `<span></span>`}
@@ -287,18 +319,24 @@ function lligaImportar(G) {
   const I = S.imp, c = $("#i-cos");
   const repinta = repintaImportar;
   $$("[data-repeteix]", c).forEach((b) => (b.onclick = () => repeteixGrup(b.dataset.repeteix)));
-  $$("[data-talla]", c).forEach((b) => (b.onclick = () => { I.talls.add(+b.dataset.talla); repinta(); }));
-  $$("[data-uneix]", c).forEach((b) => (b.onclick = () => { I.talls.delete(+b.dataset.uneix); repinta(); }));
+  $$("[data-talla]", c).forEach((b) => (b.onclick = () => { I.talls.add(+b.dataset.talla); reproposa(); repinta(); }));
+  $$("[data-uneix]", c).forEach((b) => (b.onclick = () => { I.talls.delete(+b.dataset.uneix); reproposa(); repinta(); }));
+  $$("[data-agrupa]", c).forEach((b) => (b.onclick = () => {
+    const v = b.dataset.agrupa;
+    I.talls = tallsPer(v, G); I.agrupa = I.r.opcions.agrupa = v;
+    reproposa(); repinta();
+    api().desa_config({ importar: { agrupa: v } });        // la propera targeta, igual
+  }));
   $$("[data-accio]", c).forEach((b) => (b.onclick = () => {
     const [k, v] = b.dataset.accio.split(":");
-    I.accio[k] = v;
+    I.accio[k] = v; I.tocat.add(k);
     if (v === "afegir" && !I.desti[k]) { const g = G.find((x) => x.k === k); I.desti[k] = (g && g.suggerida) || ""; }
     repinta();
     if (v === "nova") { const inp = $(`[data-nom="${k}"]`); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } }
   }));
   $$("[data-nom]", c).forEach((inp) => {
     inp.oninput = () => {
-      I.noms[inp.dataset.nom] = inp.value;
+      I.noms[inp.dataset.nom] = inp.value; I.tocat.add(inp.dataset.nom);
       // nomes el que canvia (que no es perdi el focus)
       const card = inp.closest(".grup-foto"), g = grupsImp().find((x) => x.k === inp.dataset.nom);
       const nou = document.createElement("div"); nou.innerHTML = htmlGrup(g);
@@ -308,7 +346,7 @@ function lligaImportar(G) {
     };
     inp.onkeydown = (ev) => { if (ev.key === "Enter" && accioValida(grupsImp().find((x) => x.k === inp.dataset.nom))) fesGrups([inp.dataset.nom]); };
   });
-  $$("[data-desti]", c).forEach((s) => (s.onchange = () => { I.desti[s.dataset.desti] = s.value; repinta(); }));
+  $$("[data-desti]", c).forEach((s) => (s.onchange = () => { I.desti[s.dataset.desti] = s.value; I.tocat.add(s.dataset.desti); repinta(); }));
   $$("[data-galeria]", c).forEach((b) => (b.onclick = () => galeriaGrup(b.dataset.galeria)));
   $$("[data-fes]", c).forEach((b) => (b.onclick = () => fesGrups([b.dataset.fes])));
   if ($("#i-totes")) $("#i-totes").onclick = () => fesGrups(grupsImp().filter((g) => !tancat(g.k) && accioValida(g)).map((g) => g.k));
@@ -352,7 +390,7 @@ function galeriaGrup(k) {
       fes: (x) => {
         const j = I.F.findIndex((y) => y.path === x.path);
         if (j <= g.ini) return;
-        I.punts.add(j); I.talls.add(j);
+        I.punts.add(j); I.talls.add(j); reproposa();
         V.marca = null; tancaVisor(); tancaModal(); pintaCosImportar();
         toast(`Partit a les ${h(x.hora)}: ara són dues carpetes.`, "ok");
       },

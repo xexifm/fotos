@@ -134,6 +134,7 @@ async function segueixFeina(r, tipus, params = {}, { silenci = false, enParcial 
         }
         pintaWidget(); repinta(veig());
       }
+      if (ES_ORGANITZA.includes(tipus) && e.estat !== "en_cua") { try { await despresOrganitza(tipus, params, e.resultat); } catch (err) { console.error(err); } }
       const veure = principal ? () => { S.actSel = id; mostra("activitat"); } : null;
       if (e.pausada_com) { toast(`${ico("pausa")} <b>En pausa:</b> ${h(R.titol)}<br><small>El que ja s'ha fet es queda; el que falta és a la cua, en pausa.</small>`, "avis"); sincronitzaCua(); }
       else if (e.cancellada) toast("Treta de la cua: " + h(R.titol), "avis");
@@ -291,11 +292,11 @@ function pintaVisor() {
     $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span><span><kbd>X</kbd> posar / treure</span>${zoomTecla}<span><kbd>Ctrl</kbd>+<kbd>Z</kbd> desfer</span><span><kbd>Esc</kbd> tancar</span><span class="apagat">${M.resum()}</span>`;
     if (M.mira) M.mira(x);
   } else if (M) {
-    const on = M.es(x);
-    $("#vs-marca").innerHTML = (M.extra ? M.extra.html(x) : "") + `<button class="btn ${on ? (M.tipus === "treu" ? "on-treu" : "on-posa") : ""}" id="vs-mrc">${ico(M.tipus === "treu" ? "x" : "mes")}${on ? (M.tipus === "treu" ? "Es treurà" : "Es posarà") : M.tipus === "treu" ? "Treure-la" : "Posar-la a la carpeta"} <kbd style="margin-left:4px">X</kbd></button>`;
+    const on = M.es(x), tx = M.textos || (M.tipus === "treu" ? ["Es treurà", "Treure-la", "treure / deixar"] : ["Es posarà", "Posar-la a la carpeta", "posar / no"]);
+    $("#vs-marca").innerHTML = (M.extra ? M.extra.html(x) : "") + `<button class="btn ${on ? (M.tipus === "treu" ? "on-treu" : "on-posa") : ""}" id="vs-mrc">${ico(M.tipus === "treu" ? "x" : on ? "check" : "mes")}${on ? tx[0] : tx[1]} <kbd style="margin-left:4px">X</kbd></button>`;
     $("#vs-mrc").onclick = () => { M.canvia(x); pintaVisor(); };
     if ($("#vs-extra")) $("#vs-extra").onclick = () => M.extra.fes(x);
-    $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span><span><kbd>X</kbd> ${M.tipus === "treu" ? "treure / deixar" : "posar / no"}</span>${zoomTecla}<span><kbd>Esc</kbd> tancar</span>${M.resum ? `<span class="apagat">${M.resum()}</span>` : ""}`;
+    $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span><span><kbd>X</kbd> ${tx[2]}</span>${zoomTecla}<span><kbd>Esc</kbd> tancar</span>${M.resum ? `<span class="apagat">${M.resum()}</span>` : ""}`;
   } else { $("#vs-marca").innerHTML = ""; $("#vs-peu").innerHTML = `<span><kbd>←</kbd> <kbd>→</kbd> passar</span>${zoomTecla}<span><kbd>Esc</kbd> tancar</span>`; }
   if (V.zoom) pintaZoom(); else surtZoom();
   // les del costat, ja carregant-se (les dues seguents i l'anterior)

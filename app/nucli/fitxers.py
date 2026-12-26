@@ -15,6 +15,7 @@ import datetime as dt
 import os
 import re
 import threading
+import time
 
 from . import config
 
@@ -110,6 +111,31 @@ def mou_cau(vell, nou):
         c = _cau()
         for k in [k for k in c if k.startswith(vell)]:
             c[nou + k[len(vell):]] = c.pop(k)
+    desa_cau()
+
+
+def canvia_lloc(de, a, insisteix=True):
+    """os.rename, pero amb paciencia: a Windows no es pot moure un fitxer (ni la seva carpeta) mentre
+       algu el llegeix, i podem ser nosaltres mateixos fent-ne la miniatura (o l'antivirus)."""
+    for espera in (0.05, 0.1, 0.2, 0.4, 0.8, 0) if insisteix else (0,):
+        try:
+            return os.rename(de, a)
+        except PermissionError:
+            if not espera:
+                raise
+            time.sleep(espera)
+
+
+def mou_cau_fitxers(mapa):
+    """Uns fitxers moguts ({ruta d'abans: ruta d'ara}): les dates que ja se saben, amb la ruta nova."""
+    if not mapa:
+        return
+    with _bloq:
+        c = _cau()
+        for k in list(c):
+            path, _, resta = k.partition("|")
+            if path in mapa:
+                c[mapa[path] + "|" + resta] = c.pop(k)
     desa_cau()
 
 

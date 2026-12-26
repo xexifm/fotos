@@ -10,7 +10,7 @@ preguntant l'estat.
 import os
 import threading
 
-from nucli import carpetes, config, exportar, importar, marca, miniatures, sistema
+from nucli import carpetes, config, exportar, importar, marca, miniatures, organitza, sistema
 from nucli.feines import GESTOR, llista_reports
 
 # tipus de feina -> (titol, funcio, exclusiva)
@@ -22,6 +22,8 @@ FEINES = {
     "estructura": ("Passant a l'estructura nova", carpetes.aplica, True),
     "pla_noms": ("Mirant el primer dia de cada carpeta", carpetes.pla_noms, False),
     "reanomena": ("Posant el dia al nom de les carpetes", carpetes.reanomena, True),
+    "mou_fotos": ("Movent fotos de carpeta", organitza.mou_fotos, True),
+    "ajunta": ("Ajuntant dues carpetes", organitza.ajunta, True),
     "tria": ("Aplicant la tria", carpetes.aplica_tria, True),
     "exporta": ("Exportant per compartir", exportar.exporta, True),
     # nomes llegeix la biblioteca: pot anar mentre importes o tries (pot durar hores)

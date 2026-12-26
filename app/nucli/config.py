@@ -120,6 +120,7 @@ DEFECTE = {
         "tall_hora": 6,                     # el "dia" acaba a les 6 del mati (festes de nit)
         "dies_buits": 1,                    # dies sense fotos que pot tenir un viatge al mig
         "pausa_sessio": 60,                 # minuts sense fotos dins un dia: s'hi pot partir la carpeta (dues sessions)
+        "agrupa": "viatge",                 # una carpeta per: viatge (dies seguits) | dia | sessio
         "raw": True,                        # copiar els RAW (NEF) a TOTES
         "videos": True,                     # copiar els videos a TOTES
     },
@@ -143,7 +144,7 @@ DEFECTE = {
         "desti": "",                        # p. ex. G:\\FOTOS (copia)
         "ultima": "",                       # quan es va acabar l'ultima (ISO)
         "avisa_dies": 30,                   # avisar a Inici si fa mes dies que no se'n fa
-        "renoms": [],                       # carpetes reanomenades a la biblioteca que falta reanomenar a la copia
+        "renoms": [],                       # (d'abans: ara a renoms.json, vegeu exportar.renoms_pendents)
     },
     "ignorades": [],                        # claus "NOM|mida" de fotos que no vols importar
     "actualitzacions": {"en_obrir": True},

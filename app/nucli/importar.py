@@ -150,7 +150,7 @@ def analitza(f, fonts=None):
         fx = sorted(per_dia[d], key=lambda x: (x["data"], x["nom"]))
         fotos = [x for x in fx if x["tipus"] in ("foto", "imatge")]
         dies.append({
-            "dia": d.isoformat(), "text": text_dies(d, d), "setmana": ["dl", "dt", "dc", "dj", "dv", "ds", "dg"][d.weekday()],
+            "carpeta": "", "dia": d.isoformat(), "text": text_dies(d, d), "setmana": ["dl", "dt", "dc", "dj", "dv", "ds", "dg"][d.weekday()],
             "n": len(fx), "n_foto": len(fotos), "n_raw": sum(1 for x in fx if x["tipus"] == "raw"),
             "n_video": sum(1 for x in fx if x["tipus"] == "video"),
             "hores": [fx[0]["data"].strftime("%H:%M"), fx[-1]["data"].strftime("%H:%M")],
@@ -166,14 +166,18 @@ def analitza(f, fonts=None):
     grups = []
     for g in proposa_grups(dies_ord, c["importar"].get("dies_buits", 1)):
         d0, d1 = dies_ord[g[0]], dies_ord[g[-1]]
-        # una carpeta que ja tens d'aquests dies?
+        # una carpeta que ja tens d'aquests dies? (i, si s'agrupa per dies, d'aquell dia)
         millor, punts = "", 0
         for top, conj in dies_carpeta.items():
             if top == sc or config.coincideix(top, no_tocar):
                 continue
-            dins = sum(1 for i in g if dies_ord[i] in conj)
-            if dins > punts:
-                millor, punts = top, dins
+            dins = [i for i in g if dies_ord[i] in conj]
+            if len(dins) > punts:
+                millor, punts = top, len(dins)
+            for i in dins:                      # la que te menys dies: la mes seva
+                ara = dies[i]["carpeta"]
+                if not ara or len(conj) < len(dies_carpeta[ara]):
+                    dies[i]["carpeta"] = top
         grups.append({"dies": g, "carpeta": millor, "nom": millor or d0.strftime("%Y-%m-%d "),
                       "text": text_dies(d0, d1)})
 
@@ -199,7 +203,7 @@ def analitza(f, fonts=None):
         "amb_copia": amb_copia, "dies": dies, "grups": grups, "carpetes": carpetes,
         "biblioteca": idx["arrel"], "sense_classificar": sc,
         "estructura": {"totes": c["estructura"]["totes"], "sufix": c["estructura"]["sufix"]},
-        "opcions": {"raw": c["importar"].get("raw", True), "videos": c["importar"].get("videos", True),
+        "opcions": {"agrupa": c["importar"].get("agrupa") or "viatge", "raw": c["importar"].get("raw", True), "videos": c["importar"].get("videos", True),
                     "pausa": int(c["importar"].get("pausa_sessio", 60) or 60)},
     }
 

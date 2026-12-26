@@ -540,5 +540,27 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .vc .marc svg { width: 15px; height: 15px; }
 .vc.dins .marc { background: var(--ok); color: #0c0c0f; box-shadow: none; }
 
+/* --- organitzar: menu, triar fotos per moure ------------------------------------------- */
+.opcions { display: grid; gap: 10px; }
+.opcio { display: flex; gap: 14px; align-items: center; text-align: left; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--vora2); background: var(--sup2); color: var(--text); cursor: pointer; }
+.opcio:hover:not(:disabled) { border-color: var(--ambar); }
+.opcio:disabled { opacity: .5; cursor: default; }
+.opcio svg { width: 22px; height: 22px; flex: none; color: var(--ambar); }
+.opcio b { display: block; }
+.opcio small { color: var(--suau); }
+.radio { gap: 10px; padding: 7px 2px; cursor: pointer; }
+.sessio-cap { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 22px 0 10px; }
+.sessio-cap:first-child { margin-top: 6px; }
+.foto.mou { cursor: pointer; }
+.foto.mou .marc { opacity: .75; background: rgba(12, 12, 15, .45); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .7); pointer-events: none; }
+.foto.mou .marc svg { visibility: hidden; }
+.foto.mou.triada { box-shadow: 0 0 0 3px var(--ambar); }
+.foto.mou.triada .marc { opacity: 1; background: var(--ambar); color: #0c0c0f; box-shadow: none; }
+.foto.mou.triada .marc svg { visibility: visible; }
+.foto.mou .veu { position: absolute; left: 6px; top: 6px; width: 26px; height: 26px; border-radius: 7px; border: 0; display: grid; place-items: center; cursor: zoom-in; color: #fff; background: rgba(12, 12, 15, .62); opacity: 0; transition: opacity .12s; }
+.foto.mou:hover .veu, .foto.mou .veu:focus-visible { opacity: 1; }
+.agrupa { gap: 12px; flex-wrap: wrap; margin: 18px 0 14px; }
+.agrupa em { font-style: normal; opacity: .65; font-variant-numeric: tabular-nums; }
+
 /* --- la tria: filtres ----------------------------------------------------------------- */
 .tria-barra { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }

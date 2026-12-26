@@ -352,7 +352,7 @@ def test_posa_el_dia_al_nom(entorn, f, tmp_path):
     assert carpetes.llegeix_tria(vell) == {}
     # i la copia de seguretat tambe es reanomena (no queda repetida)
     assert os.path.isdir(os.path.join(desti, nou)) and not os.path.exists(os.path.join(desti, vell))
-    assert not config.carrega()["copia"]["renoms"]
+    assert not exportar.renoms_pendents()
     r = exportar.copia_seguretat(f, desti)
     assert r["copiats"] == 0
     # ja no es proposa; i una que ja existeix no es trepitja
@@ -366,11 +366,11 @@ def test_reanomena_amb_la_copia_desconnectada(entorn, f, tmp_path):
     exportar.copia_seguretat(f, desti)
     os.rename(desti, desti + "_fora")                       # el disc no hi es
     carpetes.reanomena(f, [["2026-09 Catalunya nord", "2026-09-11 Catalunya nord"]])
-    assert config.carrega()["copia"]["renoms"] == [["2026-09 Catalunya nord", "2026-09-11 Catalunya nord"]]
+    assert exportar.renoms_pendents() == [["2026-09 Catalunya nord", "2026-09-11 Catalunya nord"]]
     os.rename(desti + "_fora", desti)                       # el torna a connectar
     r = exportar.copia_seguretat(f, desti)
     assert r["copiats"] == 0 and os.path.isdir(os.path.join(desti, "2026-09-11 Catalunya nord"))
-    assert not config.carrega()["copia"]["renoms"]
+    assert not exportar.renoms_pendents()
 
 
 def test_logo_que_no_es_perdi(tmp_path):

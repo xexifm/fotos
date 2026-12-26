@@ -188,6 +188,21 @@ function pintaResultat(e) {
       ${(r.errors || []).length ? `<p class="petit" style="color:var(--err)">${r.errors.map((y) => h(y.join(": "))).join("<br>")}</p>` : ""}
       ${t && r.on === "per_esborrar" ? `<p class="suau">Les tretes són a <span class="mono">${h(r.per_esborrar)}</span> (aquest disc no té paperera). <button class="btn petit" data-carpeta='${q(r.per_esborrar)}'>${ico("carpeta")}Obrir</button></p>` : t ? `<p class="suau">Les tretes són a la paperera de Windows; l'original es queda a TOTES.</p>` : ""}
       ${e.params && e.params.nom ? `<button class="btn prim" data-ves='${q(["carpeta", e.params.nom])}'>${ico("albums")}Tornar a la carpeta</button>` : ""}</div>`;
+  } else if (e.tipus === "mou_fotos" || e.tipus === "ajunta") {
+    const errs = r.errors || [], torna = r.es_desfa && (r.mogudes || []).length && !enMarxa;
+    d.innerHTML = `<div class="targeta"><h2>${plural(r.fotos || 0, "foto")} a ${h(r.desti)}</h2>
+      <p class="suau">${plural(r.fitxers || 0, "fitxer")} de «${h(r.nom)}»${r.buida ? ", que ha quedat buida i ja no hi és" : ""}${r.repetides ? ` · ${plural(r.repetides, "repetit")} a la paperera` : ""}.</p>
+      ${(r.renomenades || []).length ? `<p class="petit suau">Amb un altre nom (n'hi havia una altra que es deia igual): ${r.renomenades.slice(0, 20).map(([a, b]) => `${h(a)} → ${h(b)}`).join(", ")}${r.renomenades.length > 20 ? "…" : ""}</p>` : ""}
+      ${errs.length ? `<p class="petit" style="color:var(--err)">${errs.map((y) => h(y.join(": "))).join("<br>")}</p>` : ""}
+      <div class="fila"><button class="btn prim" data-ves='${q(["carpeta", r.desti])}'>${ico("albums")}Veure la carpeta</button>${torna ? `<button class="btn" id="a-torna">${ico("refresca")}Desfer: tornar-les a «${h(r.nom)}»</button>` : ""}</div></div>`;
+    if (torna) $("#a-torna").onclick = async (ev) => {
+      ev.currentTarget.disabled = true;
+      const f = await feina("mou_fotos", { nom: r.desti, paths: r.mogudes, desti: r.nom, nova: true, _titol: `Tornant ${plural(r.mogudes.length, "foto")} a «${r.nom}»` }, { silenci: true });
+      avisaOrganitza(f, `Tornades a ${h(r.nom)}`, r.nom);
+    };
+  } else if (e.tipus === "reanomena") {
+    d.innerHTML = `<div class="targeta">${(r.fetes || []).map(([a, b]) => `<div>${h(a)} → <b>${h(b)}</b></div>`).join("") || "<p class=\"suau\">Cap carpeta.</p>"}
+      ${(r.errors || []).length ? `<p class="petit" style="color:var(--err)">${r.errors.map((y) => h(y.join(": "))).join("<br>")}</p>` : ""}</div>`;
   } else if (e.tipus === "exporta") {
     d.innerHTML = `<div class="targeta"><h2>${plural(r.n || 0, "foto")} per compartir</h2><p class="suau">${h(r.zip || r.desti)} · ${mida(r.mida || 0)}</p>
       ${(r.errors || []).length ? `<p class="petit" style="color:var(--err)">${r.errors.map((y) => h(y.join(": "))).join("<br>")}</p>` : ""}

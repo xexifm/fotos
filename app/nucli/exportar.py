@@ -322,15 +322,33 @@ def _copia(f, desti=None):
 # ---------------------------------------------------------------------------
 #  Carpetes reanomenades a la biblioteca: es reanomenen igual a la copia (si no,
 #  la copia, que mai esborra, les tindria dues vegades). Si el disc no hi es, es
-#  queden apuntades (config copia.renoms) per a la propera copia.
+#  queden apuntades (<dades>\\renoms.json, en ordre) per a la propera copia. Tambe les fotos
+#  que has passat d'una carpeta a una altra (organitza.py): [ruta d'abans, ruta d'ara].
 # ---------------------------------------------------------------------------
+_bloq_renoms = threading.RLock()
+
+
+def renoms_pendents():
+    """[[de, a], ...] que falta fer a la copia, en ordre. (Fins al 27/12/2026 eren a la configuracio.)"""
+    with _bloq_renoms:
+        l = [list(x) for x in (config.carrega()["copia"].get("renoms") or [])]
+        return l + (config.llegeix_json(config.ruta_dades("renoms.json"), [], estricte=True) or [])
+
+
+def _desa_renoms(l):
+    with _bloq_renoms:
+        config.escriu_json(config.ruta_dades("renoms.json"), l)
+        if config.carrega()["copia"].get("renoms"):
+            config.actualitza({"copia": {"renoms": []}})
+
+
 def apunta_renoms(parells):
-    with config._bloq:
-        pend = [list(x) for x in (config.carrega()["copia"].get("renoms") or [])]
-        pend.extend([list(x) for x in parells])
-        c = config.actualitza({"copia": {"renoms": pend}})
-    desti = (c["copia"].get("desti") or "").strip()
-    if desti and os.path.isdir(desti):
+    desti = (config.carrega()["copia"].get("desti") or "").strip()
+    if not desti:
+        return                                  # encara no hi ha copia: la primera ja ho trobara tot a lloc
+    with _bloq_renoms:
+        _desa_renoms(renoms_pendents() + [list(x) for x in parells])
+    if os.path.isdir(desti):
         try:
             aplica_renoms(desti)
         except Exception:
@@ -338,27 +356,40 @@ def apunta_renoms(parells):
 
 
 def aplica_renoms(desti, f=None):
-    c = config.carrega()
-    pend = [list(x) for x in (c["copia"].get("renoms") or [])]
+    pend = renoms_pendents()
     if not pend or not desti or not os.path.isdir(desti):
         return 0
-    queden, fets = [], 0
-    for de, a in pend:
+    fets, queden, solts, origens = 0, [], 0, set()
+    for i, (de, a) in enumerate(pend):
         vell, nou = os.path.join(desti, de), os.path.join(desti, a)
-        if not os.path.isdir(vell):
+        fitxer = os.path.isfile(vell)
+        if not fitxer and not os.path.isdir(vell):
             continue                       # no hi era (o ja s'havia fet)
-        if os.path.exists(nou):
+        if os.path.exists(nou) and vell.lower() != nou.lower():
             if f:
                 f.say("   !! a la copia ja hi ha %s: no reanomeno %s" % (a, de))
             continue
         try:
+            os.makedirs(os.path.dirname(nou), exist_ok=True)
             os.rename(vell, nou)
             fets += 1
-            if f:
+            if fitxer:
+                solts += 1
+                origens.add(os.path.join(desti, de.replace("\\", "/").split("/")[0]))
+            elif f:
                 f.say("   a la copia: %s -> %s" % (de, a))
         except OSError as e:
-            queden.append([de, a])
+            queden = pend[i:]              # els d'ara endavant poden dependre d'aquest: tots a la propera
             if f:
                 f.say("   !! a la copia no puc reanomenar %s: %s" % (de, e))
-    config.actualitza({"copia": {"renoms": queden}})
+            break
+    if solts and f:
+        f.say("   a la copia: %d fitxers canviats de carpeta" % solts)
+    for d in origens:                      # les carpetes que han quedat buides (rmdir no treu res que tingui fitxers)
+        for dp, _dn, _fn in list(os.walk(d, topdown=False)):
+            try:
+                os.rmdir(dp)
+            except OSError:
+                pass
+    _desa_renoms(queden)
     return fets

@@ -27,7 +27,7 @@ Carpetes noves: `AAAA-MM-DD Lloc` (primer dia; 22/12/2026, n'hi ha moltes el mat
 `AAAA-MM` es poden reanomenar (Carpetes > "Posar-hi el dia": `carpetes.pla_noms` -> l'usuari ho mira ->
 `reanomena`): dia = primera foto del mes del nom (data EXIF, dia que acaba a les 6h; sense `Analogiques`).
 Es mouen les marques de `tries.json` (claus = rutes), la cau de dates, i a la copia de seguretat es
-reanomena igual (ara o, si el disc no hi es, a la propera copia: `config copia.renoms`); si no, la copia,
+reanomena igual (ara o, si el disc no hi es, a la propera copia: `renoms.json`); si no, la copia,
 que mai esborra, les tindria dues vegades. No es fa amb una copia en marxa. La llista s'ordena per `ordre` (`carpetes.descriu`: dia del nom, o la primera
 foto si es d'aquell mes), no pel nom.
 
@@ -37,6 +37,18 @@ porta `t`) o des de la galeria ("Nova carpeta des d'aqui", `I.punts`). `amb_copi
 Un grup copiat o copiant-se (`tancat(k)`: `I.fets` / `I.fent`) no es parteix ni s'ajunta. Cada grup envia
 `k = "<I.id>:<k>"` i `importa` el torna: `posaFets` (cridat per `segueixFeina`, tambe en les continuacions)
 marca els fets per `k`, mai pel nom. `g.triats` = no deixats fora; `g.fitxers` = els que es copiaran.
+
+**Una carpeta per viatge / dia / sessio** (27/12/2026; `tallsPer(mode)`, `importar.agrupa` es recorda): nomes canvia
+els talls; despres es pot partir i ajuntar igual. `reproposa()` refa la proposta (nom, "afegir a") dels grups que
+l'usuari no ha tocat (`I.tocat`); per dies, la carpeta suggerida es `dies[i].carpeta`.
+
+**Organitzar carpetes ja importades** (27/12/2026; `nucli/organitza.py`, `js/organitza.js`): canviar el nom, moure
+fotos (partir-la, o treure'n de "Sense classificar") i ajuntar-ne dues. Es mou la foto SENCERA (JPG + RAW + logo; si un
+fitxer no es pot, tornen tots), amb les marques de `tries.json` i la cau de dates. Nom repetit: identica byte a byte ->
+paperera; diferent -> tota la foto passa a `NOM_2`. Nomes amb `estat` nova o buida; no amb una copia en marxa. A la
+finestra, `segueixFeina` crida `despresOrganitza` en acabar (tambe en les continuacions).
+Els canvis per a la copia de seguretat van a `<dades>\renoms.json` (`exportar.renoms_pendents`, en ordre: carpetes i
+fitxers); abans eren a `config copia.renoms`.
 
 Abans (els .bat): tria sense logo a dalt + `+ XEXIFM\` (tria amb logo) + `TOTES\` (no sempre).
 `carpetes.pla_carpeta` / `aplica` passen de l'antiga a la nova (pla -> l'usuari ho mira -> aplicar).
@@ -63,6 +75,7 @@ Altres subcarpetes (`Analogiques`) no es toquen mai.
 | `app/nucli/importar.py` | `analitza` (que te copia, dies, grups proposats, carpeta existent suggerida) i `importa` (nomes TOTES). |
 | `app/nucli/marca.py` | Port exacte del Marca aigua.bat: gira per EXIF, 10% costat llarg, baix-dreta, q95, EXIF amb orientacio 1, mateixa mtime. 4 fils. `contrast` (22/12/2026, 25 %): si el gris del logo (~123) s'assembla al fons sota les lletres, es desplaca el to (tot el PNG, alfa igual) fins a aquesta diferencia; si no, el logo queda identic. |
 | `app/nucli/carpetes.py` | Llista/estat de carpetes, estructura nova, triar (`aplica_tria`), `logo_solta`. |
+| `app/nucli/organitza.py` | Moure fotos entre carpetes i ajuntar-ne dues (`mou_fotos`, `ajunta`). |
 | `app/nucli/miniatures.py` | Servidor local 127.0.0.1 (port aleatori) de miniatures (`p` 360 px, a cau), grans (`g` 1800) i a mida real (`o`, zoom: un JPEG es dona tal qual, el navegador el gira per l'EXIF). Nomes fitxers registrats; tokens amb sal per sessio. |
 | `app/nucli/exportar.py` | `exporta` (Compartir: copies petites de les triades) i `copia_seguretat` (incremental, mai esborra; NO exclusiva, un lock propi: `GESTOR.en_marxa()` la compta en tancar/actualitzar). |
 | `app/nucli/feines.py`, `instancia.py`, `sistema.py` | Copiats del de musica (sense Spotify/Soulseek/tasca programada). |
@@ -96,11 +109,12 @@ Altres subcarpetes (`Analogiques`) no es toquen mai.
 11. Un error amb una foto no atura la resta; targeta treta, disc desconnectat o disc ple, si
    (`importar._val_la_pena_seguir`, i el mateix a `exportar._copia`).
 12. `NOM_2.JPG` (copiada amb un altre nom) compta com a copia de `NOM.JPG` (`fitxers._RE_ALTRE_NOM`).
+13. Moure o canviar el nom: `fitxers.canvia_lloc` (a Windows un fitxer obert, p. ex. fent-ne la miniatura, no es pot
+   moure, ni la seva carpeta: s'hi insisteix 1,5 s).
 
 ## Pendent / idees
 
-- Proposat a l'auditoria del 26/12/2026 i encara per parlar amb l'usuari (agrupar per sessio/dia/viatge amb un clic, reanomenar/ajuntar/partir carpetes ja importades, RAW
-  sense JPG, estrelles, tria sense logo, exportar per a un client).
+- Proposat a l'auditoria del 26/12/2026 i encara per parlar amb l'usuari (RAW sense JPG, estrelles, tria sense logo, exportar per a un client).
   No fer-ho sense que ho digui.
 - Rebutjat (no tornar-ho a proposar): mirar l'espai abans d'importar, avisar que ja es pot formatar la
   targeta, refer el logo d'una carpeta.

@@ -194,14 +194,18 @@ def reanomena(f, canvis):
             f.progres(i, len(canvis), nom)
             nou = (nou or "").strip()
             vell_p, nou_p = os.path.join(bib, nom), os.path.join(bib, nou)
-            if not nou or re.search(r'[<>:"/\\|?*]', nou) or nou.endswith((".", " ")):
-                errors.append([nom, "nom no valid"]); continue
+            no_tocar, ign = c["carpetes"].get("no_tocar") or [], c["carpetes"].get("ignora") or []
+            err = fitxers.nom_valid(nou) or \
+                ("es de les que el programa no toca" if config.coincideix(nom, no_tocar) else "") or \
+                ("aquest nom es d'una carpeta que el programa no llegeix" if config.coincideix(nou, ign) or config.coincideix(nou, no_tocar) else "")
+            if err:
+                errors.append([nom, err]); continue
             if not os.path.isdir(vell_p):
                 errors.append([nom, "no la trobo"]); continue
-            if os.path.exists(nou_p):
+            if os.path.exists(nou_p) and nom.lower() != nou.lower():      # (nomes majuscules: es la mateixa)
                 errors.append([nom, "ja hi ha una carpeta %s" % nou]); continue
             try:
-                os.rename(vell_p, nou_p)
+                fitxers.canvia_lloc(vell_p, nou_p)
             except OSError as e:
                 errors.append([nom, "%s (potser la tens oberta en una finestra?)" % e])
                 f.say("   !! %s: %s" % (nom, e))
@@ -211,12 +215,39 @@ def reanomena(f, canvis):
             fitxers.mou_cau(vell_p, nou_p)
             _mou_tria(nom, nou, vell_p, nou_p)
     finally:
-        exportar._una_copia.release()
-    if fets:
-        exportar.apunta_renoms(fets)
+        try:
+            if fets:
+                exportar.apunta_renoms(fets)
+        finally:
+            exportar._una_copia.release()
     f.say("")
     f.say("OK %d carpetes reanomenades%s" % (len(fets), (", %d no" % len(errors)) if errors else ""))
     return {"fetes": fets, "errors": errors}
+
+
+def mou_marques(nom, desti, mapa, tretes=()):
+    """Unes fotos han passat de la carpeta 'nom' a 'desti' (organitza.py): les marques de la tria
+       que encara no s'havien acceptat hi van amb elles. mapa: {ruta d'abans: ruta d'ara}."""
+    fora = set(tretes)
+    with _bloq_tries:
+        p = config.ruta_dades("tries.json")
+        t = config.llegeix_json(p, {}, estricte=True) or {}
+        d = t.get(nom)
+        if not d:
+            return
+        a = t.get(desti) or {}
+        for k, clau in (("canvis", lambda x: x[0]), ("vistes", lambda x: x)):
+            tots = d.get(k) or []
+            d[k] = [x for x in tots if clau(x) not in mapa and clau(x) not in fora]
+            a[k] = (a.get(k) or []) + [[mapa[x[0]], x[1]] if k == "canvis" else mapa[x] for x in tots if clau(x) in mapa]
+        if d.get("pos") in mapa or d.get("pos") in fora:
+            d["pos"] = ""
+        for n, x in ((nom, d), (desti, a)):
+            if x.get("canvis") or x.get("vistes"):
+                t[n] = x
+            else:
+                t.pop(n, None)
+        config.escriu_json(p, t)
 
 
 def _mou_tria(nom, nou, vell_p, nou_p):
@@ -487,19 +518,27 @@ def fotos(nom):
         x["totes_path"] = de_totes.get(x["base"].lower(), "")   # l'original a TOTES
     l = descriu(nom, [dict(x, rel=os.path.relpath(x["path"], bib), tipus=fitxers.tipus_de(os.path.splitext(x["nom"])[1]))
                       for x in dalt + baix], c)
-    # els RAW i els videos de TOTES: no es trien, pero es diu que hi son (i els RAW sense JPG, que no es veuen)
-    raws, n_video = [], 0
+    # els RAW i els videos: no es trien, pero es diu que hi son. 'altres': els que no tenen cap foto que
+    # es digui igual (videos, RAW sense JPG): per moure'ls de carpeta (organitza.py) s'han de veure
+    sc = nom.lower() == (c["carpetes"].get("sense_classificar") or "").lower()
+    n_raw, n_video, altres = 0, 0, []
+    amb_foto = set(de_totes) | ({x["base"].lower() for x in dalt} if sc else set())
     try:
-        for e in os.scandir(os.path.join(path, totes)):
+        for e in os.scandir(path if sc else os.path.join(path, totes)):
             t = fitxers.tipus_de(os.path.splitext(e.name)[1])
-            if t == "raw":
-                raws.append(os.path.splitext(e.name)[0].lower())
-            elif t == "video":
-                n_video += 1
+            if t not in ("raw", "video") or not e.is_file():
+                continue
+            n_raw, n_video = n_raw + (t == "raw"), n_video + (t == "video")
+            if os.path.splitext(e.name)[0].lower() not in amb_foto:
+                st = e.stat()
+                altres.append({"path": e.path, "nom": e.name, "mida": st.st_size, "mtime": st.st_mtime, "tipus": t,
+                               "hora": dt.datetime.fromtimestamp(st.st_mtime).strftime("%d/%m %H:%M")})
     except OSError:
         pass
+    altres.sort(key=lambda x: (x["mtime"], x["nom"]))
     return {"nom": nom, "path": path, "dalt": dalt, "totes": baix, "nom_totes": totes, "estat": l["estat"],
-            "n_raw": len(raws), "n_video": n_video, "raw_sols": sum(1 for b in raws if b not in de_totes),
+            "n_raw": n_raw, "n_video": n_video, "raw_sols": sum(1 for x in altres if x["tipus"] == "raw"),
+            "altres": altres, "sense_classificar": sc,
             "antiga": os.path.isdir(os.path.join(path, antiga))}
 
 

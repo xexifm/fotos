@@ -89,6 +89,36 @@ const TIPUS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
       await espera(2500);
       await foto("noms");
       await pg.evaluate(() => tancaModal());
+      // organitzar una carpeta ja importada
+      await pg.evaluate(() => mostra("carpeta", "2026-09 Franki 34"));
+      await espera(600);
+      await pg.click("#d-organitza");
+      await espera(200);
+      await foto("organitzar");
+      await pg.click("#o-ajunta");
+      await pg.selectOption("#aj-amb", "2026-12 Andorra");
+      await espera(200);
+      await foto("organitzar-ajuntar");
+      await pg.evaluate(() => { tancaModal(); obreCanviaNom(); });
+      await espera(200);
+      await foto("organitzar-nom");
+      await pg.evaluate(() => { tancaModal(); mostra("carpeta", "Sense classificar"); });
+      await espera(600);
+      await foto("sense-classificar");
+      await pg.click("#d-mou");
+      await pg.click('[data-ses="0"]');
+      await espera(300);
+      await foto("moure");
+      await pg.click("#m-fes");
+      await espera(200);
+      await foto("moure-desti");
+      await pg.fill("#ds-nom", "2025-09-04 Sopar");
+      await pg.click("#ds-fes");
+      await espera(1900);
+      await foto("moure-fet");
+      await pg.evaluate(() => mostra("activitat"));
+      await espera(500);
+      await foto("moure-activitat");
     }),
     bloc(async (pg, espera, foto) => {
       await pg.evaluate(() => mostra("carpeta", "2026-09 Franki 34"));

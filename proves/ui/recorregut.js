@@ -33,6 +33,9 @@ const T = fs.mkdtempSync(path.join(os.tmpdir(), "fotos-recorregut-")), CAP = pro
     await pg.evaluate(() => mostra("importar"));
     await pg.waitForSelector("#i-grups .grup-foto");
     cal((await pg.evaluate(() => grupsImp().length)) === 1, "proposa una sola carpeta per als dos dies seguits");
+    await pg.click('[data-agrupa="sessio"]');
+    cal((await pg.evaluate(() => grupsImp().map((g) => g.fotos.length).join())) === "6,4,3", "per sessio: 6, 4 i 3 fotos");
+    await pg.click('[data-agrupa="viatge"]');
     await pg.click(".tall.sessio button");
     cal((await pg.evaluate(() => grupsImp().map((g) => g.fotos.length).join())) === "6,7", "partida per la pausa: 6 i 7 fotos");
     const ks = await pg.evaluate(() => grupsImp().map((g) => g.k));
@@ -83,6 +86,31 @@ const T = fs.mkdtempSync(path.join(os.tmpdir(), "fotos-recorregut-")), CAP = pro
     await pg.click("#d-fotos .foto.dins .marc"); await pg.click("#d-fes"); await pg.click("#modal button.prim");
     await espera(() => ls("FOTOS", "2026-12-05 Tarda").length === 2, "una de treta");
     cal(ls("FOTOS", "2026-12-05 Tarda", "TOTES").length === 14 && ls("FOTOS", "_per_esborrar", "2026-12-05 Tarda").length === 1, "treta: es pot recuperar i l'original es a TOTES");
+    // --- organitzar: l'endema (3 fotos de la Tarda) a una carpeta nova, ajuntar-la amb la del Mati i canviar-li el nom
+    await pg.click("#d-organitza"); await pg.click("#o-mou");
+    await pg.waitForSelector("[data-ses]");
+    cal((await pg.$$("[data-ses]")).length === 2, "moure fotos: hi veu les dues sessions");
+    await foto("4-moure");
+    await pg.click('[data-ses="1"]'); await pg.click("#m-fes");
+    await pg.fill("#ds-nom", "2026-12-06 Endema"); await foto("5-desti"); await pg.click("#ds-fes");
+    await espera(() => ls("FOTOS", "2026-12-06 Endema", "TOTES").length === 6, "les tres (amb RAW) a la carpeta nova");
+    cal(ls("FOTOS", "2026-12-05 Tarda", "TOTES").length === 8, "partida: 3 fotos amb el seu RAW a la carpeta nova, i 4 es queden");
+    await espera(() => pg.evaluate(() => S.dins && S.dins.nom === "2026-12-05 Tarda" && S.dins.totes.length === 4), "la carpeta al dia");
+    await pg.evaluate(() => mostra("carpeta", "2026-12-06 Endema"));
+    await pg.waitForFunction(() => S.dins && S.dins.nom === "2026-12-06 Endema" && document.querySelector("#d-organitza"));
+    await pg.click("#d-organitza"); await pg.click("#o-ajunta");
+    await pg.selectOption("#aj-amb", "2026-12-05 Mati"); await foto("6-ajuntar"); await pg.click("#aj-fes");
+    await espera(() => !fs.existsSync(path.join(T, "FOTOS", "2026-12-06 Endema")), "l'altra desapareix");
+    cal(ls("FOTOS", "2026-12-05 Mati", "TOTES").length === 18, "ajuntades: 6 + 3 fotos amb el seu RAW");
+    await espera(() => pg.evaluate(() => S.dins && S.dins.nom === "2026-12-05 Mati" && S.dins.totes.length === 9), "et porta a la que queda");
+    await pg.click("#d-organitza"); await pg.click("#o-nom");
+    await pg.fill("#cn-nom", "2026-12-05 Casament"); await pg.click("#cn-fes");
+    await espera(() => pg.evaluate(() => S.dins && S.dins.nom === "2026-12-05 Casament"), "el nom nou");
+    cal(ls("FOTOS").join() === "2026-12-05 Casament,2026-12-05 Tarda,_per_esborrar,logo.png", "a la biblioteca, les dues carpetes que toca");
+    cal(ls("G", "copia", "2026-12-05 Casament", "TOTES").length === 18 && !ls("G", "copia").some((x) => /Mati|Endema/.test(x)), "i a la copia de seguretat, igual");
+    await pg.evaluate(() => { window.__c = null; feina("copia", {}, { silenci: true }).then((e) => { window.__c = e.resultat; }); });
+    await espera(() => pg.evaluate(() => !!window.__c), "la segona copia");
+    cal((await pg.evaluate(() => window.__c.copiats)) === 0, "la segona copia no torna a copiar res");
     // --- la mateixa targeta un altre cop: res de nou, i la targeta intacta
     await pg.evaluate(() => { mostra("importar"); analitzaTargeta(); });
     await espera(() => pg.evaluate(() => S.imp && !S.impEnMarxa && S.imp.r.n_sense === 0), "tornar a mirar la targeta");

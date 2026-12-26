@@ -55,13 +55,18 @@
   const llista = { biblioteca: B, carpetes: NOMS.map(carp), estats: { nova: 1, antiga: 12, sense_logo: 1, no_tocar: 2 }, n_fitxers: 9017, n_arrel: 0 };
   const pla = { carpetes: NOMS.filter((x) => x[1] === "antiga" || x[1] === "sense_logo").slice(0, 6).map((x, i) => ({ nom: x[0], estat: x[1], portada: foto(i * 3 + 4), comptes: x[1] === "sense_logo" ? { a_totes: x[2], logo: x[2] } : { puja: x[2], duplicat: x[3] ? x[2] : 0, a_totes: x[3] ? 0 : x[2], logo: i === 1 ? 2 : 0, treu_antiga: 1 }, te_totes: x[3] > 0, altres: [], conflictes: [] })), noms: { totes: "TOTES", antiga: "+ XEXIFM", sufix: "_xexifm" } };
   const dins = (nom) => {
+    if (nom === "Sense classificar") {
+      const l = []; for (let i = 0; i < 24; i++) l.push({ path: `${B}\\${nom}\\IMG_${i}.JPG`, nom: `IMG_${i}.JPG`, mida: 1, mtime: 1757000000 + i * 60 + Math.floor(i / 8) * 86400 * 3, mini: foto(i), gran: foto(i), hora: "04/09 17:" + (10 + i), logo: false, base: "img_" + i, totes_path: "" });
+      return { nom, path: B + "\\" + nom, dalt: l, totes: [], nom_totes: "TOTES", estat: "no_tocar", antiga: false, sense_classificar: true, n_raw: 1, n_video: 1, raw_sols: 1,
+        altres: [{ path: `${B}\\${nom}\\VID_1.MOV`, nom: "VID_1.MOV", mida: 1, mtime: 1757000900, tipus: "video", hora: "04/09 17:25" }, { path: `${B}\\${nom}\\DSC_9.NEF`, nom: "DSC_9.NEF", mida: 1, mtime: 1757000960, tipus: "raw", hora: "04/09 17:26" }] };
+    }
     const dalt = [], totes = [];
     for (let i = 0; i < 140; i++) {
       const x = { path: `${B}\\${nom}\\TOTES\\DSC_${String(i + 1).padStart(4, "0")}.JPG`, nom: `DSC_${String(i + 1).padStart(4, "0")}.JPG`, mida: 1, mtime: 1764930000 + i * 40 - (i % 9 > 5 ? (i % 9 - 5) * 39 : 0), base: "", mini: i % 5 === 3 ? fotoVertical(i) : foto(i), gran: i % 5 === 3 ? fotoVertical(i) : foto(i), real: i % 5 === 3 ? fotoVertical(i) : foto(i), hora: `05/12 ${String(10 + Math.floor(i / 12)).padStart(2, "0")}:${String((i * 7) % 60).padStart(2, "0")}`, a_dalt: i % 2 === 0, dalt_path: "" };
       totes.push(x);
       if (x.a_dalt) { x.dalt_path = `${B}\\${nom}\\DSC_${String(i + 1).padStart(4, "0")}_xexifm.jpg`; dalt.push({ ...x, path: x.dalt_path, nom: `DSC_${String(i + 1).padStart(4, "0")}_xexifm.jpg`, logo: true, totes_path: x.path, dalt_path: undefined, a_dalt: undefined }); }
     }
-    return { nom, path: B + "\\" + nom, dalt, totes, nom_totes: "TOTES", estat: "nova", antiga: false };
+    return { nom, path: B + "\\" + nom, dalt, totes, nom_totes: "TOTES", estat: "nova", antiga: false, altres: [], n_raw: 140, n_video: 0, raw_sols: 0, sense_classificar: false };
   };
   const RESULTATS = {
     analitza: () => anal, carpetes: () => llista, pla_estructura: () => pla,
@@ -71,7 +76,10 @@
         abans: i === 2 ? 1 : 0, portada: foto(i * 3 + 2), ...(i === 4 ? { conflicte: "ja hi ha una carpeta amb aquest nom" } : {}) })),
       sense: [{ nom: "2025-12 Santa Llúcia", motiu: "cap foto d'aquest mes" }],
     }),
-    reanomena: (p) => ({ fetes: p.canvis, errors: [] }),
+    reanomena: (p) => { p.canvis.forEach(([a, b]) => { const x = llista.carpetes.find((y) => y.nom === a); if (x) x.nom = b; }); return { fetes: p.canvis, errors: [] }; },
+    mou_fotos: (p) => { if (!llista.carpetes.some((x) => x.nom === p.desti)) llista.carpetes.push({ ...llista.carpetes[1], nom: p.desti, n_logo: 0, n_totes: p.paths.length });
+      return { nom: p.nom, desti: p.desti, path: B + "\\" + p.desti, fotos: p.paths.length, fitxers: p.paths.length * 2, repetides: 0, renomenades: window.__RENOMENADES || [], mogudes: p.paths, errors: [], buida: false, es_desfa: p.nom !== "Sense classificar" }; },
+    ajunta: (p) => { llista.carpetes.splice(llista.carpetes.findIndex((x) => x.nom === p.nom), 1); return { nom: p.nom, desti: p.desti, path: B + "\\" + p.desti, fotos: 131, fitxers: 262, repetides: 0, renomenades: [], mogudes: [], errors: [], buida: true }; },
     importa: (p) => ({ fetes: p.grups.map((g, i) => ({ k: g.k, nom: g.nom, path: B + "\\" + g.nom, copiats: g.fitxers.length, ja_hi_eren: 0, renomenats: [], logo: g.logo ? g.fitxers.filter((x) => /JPG$/i.test(x)).length : 0, logo_ja: 0, errors: window.__ERRORS_IMPORTA || [], accio: g.accio, mini: foto(i + 2) })) }),
     estructura: (p) => ({ fetes: p.noms.map((x) => ({ nom: x, pujades: 40, a_totes: 0, duplicats: 40, logo: 1, errors: [], paperera: "paperera" })) }),
     exporta: (p) => ({ nom: p.nom, desti: "C:\\Users\\SERGI\\Pictures\\Fotos per compartir\\" + p.nom, zip: "", n: 70, mida: 35e6, errors: [], costat: p.costat }),
